@@ -5,8 +5,8 @@ corrections to the Windows plugin: its two native members are value-initialized,
 and notification-area failures are now reported instead of being reported as
 success. The second correction also adds one method, `deactivateRecovery`, to
 the Windows plugin and to this copy's Dart API. `pubspec.yaml` points at this copy through `dependency_overrides` while
-keeping the `tray_manager: ^0.5.3` dependency, so removing the override is all
-it takes to go back to the published package — at the cost of both fixes.
+keeping the `tray_manager: ^0.5.3` dependency. The app now calls the local
+`deactivateRecovery()` method, so removing the override alone breaks compilation.
 
 ## Provenance
 
@@ -183,11 +183,15 @@ disposition mapping including the end-to-end path with the shell refusing.
 
 ## Upstream status
 
-There is no released fix for either delta. 0.5.3 is the newest version on
-pub.dev, and upstream `main`
-(`packages/tray_manager/windows/tray_manager_plugin.cpp`, newest commit touching
-it `43eb1471bd`, 2025-11-01) still declares both members uninitialized and still
-reports shell failures as success.
+The published 0.5.3 has neither local correction. Starting with 0.7.0,
+`tray_manager` replaced the Windows plugin with `nativeapi`; 0.9.0 requires
+Flutter 3.50 and Dart 3.14. The original uninitialized members are no longer
+part of that plugin, but neither the new API nor its deprecated `legacy.dart`
+bridge offers `deactivateRecovery()`. The bridge also ignores the result of
+`setVisible(true)`, so it is not a substitute for the local failure reporting.
+The `nativeapi` changelog reports recovery after an Explorer restart; that
+alone does not establish bounded recovery after a failed registration or
+cancellation on quit.
 
 ## Maintenance cost
 
@@ -202,6 +206,8 @@ Keeping this copy is not free:
   neither has been built or run from this copy — those platforms stay pending.
 - The Dart analyzer sees a second package inside the repository.
 
-**To remove it**, once upstream ships the initializers: delete this directory,
-delete the `dependency_overrides` block in the root `pubspec.yaml`, raise the
-`tray_manager` constraint to the fixed version, and run `flutter pub get`.
+**Before removing it**, migrate `lib/tray.dart` and verify on Windows that the
+new implementation reports shell failures, recovers from a failed registration
+and Explorer restart, and does not re-add the icon after Quit. Only then remove
+this directory and the override, raise the dependency constraint and resolve
+again.

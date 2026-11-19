@@ -89,11 +89,12 @@ Further reading in this repository:
 ## Third-party notice
 
 `third_party/tray_manager/` is a copy of the published
-[`tray_manager`](https://pub.dev/packages/tray_manager) 0.5.3 package with a two-line fix to its
-Windows plugin, wired in through `dependency_overrides` in `pubspec.yaml`. It keeps the
-upstream [MIT license](third_party/tray_manager/LICENSE) verbatim; provenance, the exact delta
-and how to drop the copy once upstream ships a fix are in
-[`PATCHES.md`](third_party/tray_manager/PATCHES.md).
+[`tray_manager`](https://pub.dev/packages/tray_manager) 0.5.3 package with Windows fixes for
+initialization, failure reporting and bounded recovery. The app uses the local
+`deactivateRecovery()` method on quit, so removing `dependency_overrides` in `pubspec.yaml`
+is not a drop-in migration. The upstream [MIT license](third_party/tray_manager/LICENSE)
+is kept verbatim; see [`PATCHES.md`](third_party/tray_manager/PATCHES.md) for provenance
+and what needs to be verified before replacing the copy.
 
 ## Scope and limits
 

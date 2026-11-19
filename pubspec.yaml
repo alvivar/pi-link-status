@@ -12,10 +12,10 @@ dependencies:
   tray_manager: ^0.5.3
   window_manager: ^0.5.2
 
-# tray_manager 0.5.3 leaves its two Windows NOTIFYICON* members uninitialized
-# and reads them before writing; there is no fixed release. third_party holds
-# the official 0.5.3 with that one correction — see its PATCHES.md. Deleting
-# this block goes back to the published package.
+# The vendored tray_manager fixes Windows initialization and adds failure
+# reporting and bounded recovery, including deactivateRecovery() used by the
+# app on quit. Don't remove the override without migrating that behavior.
+# See third_party/tray_manager/PATCHES.md.
 dependency_overrides:
   tray_manager:
     path: third_party/tray_manager
