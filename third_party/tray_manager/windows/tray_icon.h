@@ -89,14 +89,19 @@ class TrayIcon {
     return ApplyCandidate(icon_, tooltip);
   }
 
-  // The shell dropped every icon: Explorer restarted, or the machine resumed.
-  // A real shell event, so the budget starts over.
+  // After a shell event, update the registration if it survived; otherwise
+  // add it again. Either event starts a fresh recovery budget.
   void Restore() {
     if (!active_ || icon_ == nullptr) {
       return;
     }
-    registered_ = false;
     attempts_left_ = kRetryBudget;
+    if (shell_->Modify(icon_, tooltip_)) {
+      registered_ = true;
+      shell_->CancelRetry();
+      return;
+    }
+    registered_ = false;
     ApplyCandidate(icon_, tooltip_);
   }
 
