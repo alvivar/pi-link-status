@@ -159,7 +159,7 @@ class Tray with TrayListener {
 String tooltipFor(LinkStatus status) {
   if (status is! Online) {
     return status is Unsupported
-        ? 'pi-link · outdated hub (update pi-link)'
+        ? 'pi-link · unexpected /status response'
         : 'pi-link · no hub';
   }
   var working = 0;

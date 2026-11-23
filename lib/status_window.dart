@@ -247,8 +247,8 @@ class _StatusViewState extends State<StatusView> {
       'within 2–5 s.',
     ),
     Unsupported() => _explanation(
-      'The hub responds but does not support /status — update pi-link and '
-      'restart the terminals.',
+      'Check that 127.0.0.1:9900 is serving pi-link and that /status '
+      'returns data this app can read.',
     ),
     Online(:final terminals, :final receivedAt) => _list(terminals, receivedAt),
   };
@@ -484,7 +484,7 @@ int _compareAges(int? a, int? b) {
 /// The fleet state leads the panel, so it is the title.
 String _title(LinkStatus status) => switch (status) {
   NoHub() => 'No hub on :9900',
-  Unsupported() => 'Outdated hub · update pi-link',
+  Unsupported() => 'Unexpected /status response',
   Online(:final terminals) => _fleetTitle(terminals),
 };
 
@@ -524,7 +524,7 @@ String _fleetTitle(List<Terminal> terminals) {
 String _scope(LinkStatus status) {
   final detail = switch (status) {
     NoHub() => 'disconnected',
-    Unsupported() => 'no /status',
+    Unsupported() => 'status unavailable',
     Online(:final terminals) => '${terminals.length} online',
   };
   return 'Entire pi-link network · $detail';

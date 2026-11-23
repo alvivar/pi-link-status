@@ -12,7 +12,7 @@ It does not run the hub or the terminals; it only reads what the hub already rep
 
 ## What it does
 
-- **Tray icon by fleet state** — grey when no hub answers, blue while any terminal is working
+- **Tray icon by fleet state** — grey when status is unavailable, blue while any terminal is working
   (thinking or running a tool) or when a state is unknown, amber while one is compacting,
   green when every terminal is idle. The tooltip summarizes the counts.
 - **Status panel** — a compact, fixed-size window listing every terminal on the link: name,
@@ -36,7 +36,7 @@ It does not run the hub or the terminals; it only reads what the hub already rep
 - A running pi-link hub that serves `GET /status`, i.e. **pi-link 0.4.0, or a later release
   with a compatible `/status` schema**, with at least one Pi terminal started with the link.
   Install and usage are documented in the [pi-link README](https://github.com/alvivar/pi-link#readme);
-  if the hub predates `/status`, the app reports an outdated hub instead of data.
+  if the endpoint returns an unexpected response, the panel says so instead of showing data.
 
 ## Build and run
 
@@ -59,7 +59,7 @@ directory next to it. There is no installer, autostart or settings UI.
   (it has no title bar or close button).
 - **Right-click** the icon for the menu: *Show*/*Hide*, *Mute alerts* (checkbox) and *Quit*.
   Hiding the panel never quits the app; *Quit* does.
-- When no hub answers, the panel says so and the icon turns grey. When you stop the hub
+- A grey icon can mean no response or an unexpected one; the panel distinguishes them. When you stop the hub
   terminal, another client promotes itself within a few seconds and the panel recovers on
   its own.
 
