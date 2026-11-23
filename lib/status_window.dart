@@ -304,7 +304,7 @@ class _StatusViewState extends State<StatusView> {
             // Scaled, so the dot stays on the middle of the first line when
             // the user enlarges text.
             height: MediaQuery.textScalerOf(context).scale(_firstLineHeight),
-            child: Center(child: _StatusDot(terminal.status)),
+            child: Center(child: _StatusDot(terminal.activity)),
           ),
           Expanded(
             child: Column(
@@ -394,13 +394,18 @@ class _StatusViewState extends State<StatusView> {
 
 /// Filled for a state this version knows, a hollow ring for one it does not.
 class _StatusDot extends StatelessWidget {
-  const _StatusDot(this.status);
+  const _StatusDot(this.activity);
 
-  final String? status;
+  final Activity activity;
 
   @override
   Widget build(BuildContext context) {
-    final colour = _colourOf(status);
+    final colour = switch (activity) {
+      Activity.working => _busy,
+      Activity.compacting => _compacting,
+      Activity.idle => _idle,
+      Activity.unknown => null,
+    };
     return Container(
       width: 7,
       height: 7,
@@ -411,30 +416,7 @@ class _StatusDot extends StatelessWidget {
       ),
     );
   }
-
-  /// `null` means unknown, which is drawn rather than coloured.
-  static Color? _colourOf(String? status) => switch (_activityOf(status)) {
-    _Activity.working => _busy,
-    _Activity.compacting => _compacting,
-    _Activity.idle => _idle,
-    _Activity.unknown => null,
-  };
 }
-
-/// What a terminal is doing, in the order the panel lists the rows: the ones
-/// working now first, the ones nothing is known about last.
-enum _Activity { working, compacting, idle, unknown }
-
-/// The one place this file reads a raw status word. The vocabulary is the
-/// model's own — `thinking`, `tool:*`, `compacting`, `idle`, and anything else
-/// is a word this version does not know.
-_Activity _activityOf(String? status) => switch (status) {
-  'thinking' => _Activity.working,
-  final status? when status.startsWith('tool:') => _Activity.working,
-  'compacting' => _Activity.compacting,
-  'idle' => _Activity.idle,
-  _ => _Activity.unknown,
-};
 
 /// The rows, most active first and, within the same activity, whichever
 /// changed state most recently.
@@ -450,9 +432,7 @@ List<Terminal> _ordered(List<Terminal> terminals) {
   positions.sort((a, b) {
     final left = terminals[a];
     final right = terminals[b];
-    final byActivity = _activityOf(
-      left.status,
-    ).index.compareTo(_activityOf(right.status).index);
+    final byActivity = left.activity.index.compareTo(right.activity.index);
     // Activity always wins: a terminal that started working an hour ago is
     // still ahead of one that went idle a second ago.
     if (byActivity != 0) return byActivity;
@@ -490,14 +470,14 @@ String _fleetTitle(List<Terminal> terminals) {
   var unknown = 0;
   var idle = 0;
   for (final terminal in terminals) {
-    switch (_activityOf(terminal.status)) {
-      case _Activity.working:
+    switch (terminal.activity) {
+      case Activity.working:
         working++;
-      case _Activity.compacting:
+      case Activity.compacting:
         compacting++;
-      case _Activity.idle:
+      case Activity.idle:
         idle++;
-      case _Activity.unknown:
+      case Activity.unknown:
         unknown++;
     }
   }

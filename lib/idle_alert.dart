@@ -11,6 +11,7 @@ import 'link_status.dart';
 /// Anything ambiguous — an unknown status, a terminal leaving, the hub going
 /// away — resets the confirmation instead of counting as completion.
 class IdleAlert {
+  // At a two-second poll interval, two idle samples confirm after roughly 2–4 s.
   static const _confirmations = 2;
 
   /// Suppresses the announcement without touching the machine: membership,

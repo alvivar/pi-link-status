@@ -164,14 +164,12 @@ String _tooltipFor(LinkStatus status) {
   var working = 0;
   var unknown = 0;
   for (final terminal in status.terminals) {
-    switch (terminal.status) {
-      case 'compacting' || 'thinking':
+    switch (terminal.activity) {
+      case Activity.compacting || Activity.working:
         working++;
-      case final s? when s.startsWith('tool:'):
-        working++;
-      case 'idle':
+      case Activity.idle:
         break;
-      default:
+      case Activity.unknown:
         unknown++;
     }
   }

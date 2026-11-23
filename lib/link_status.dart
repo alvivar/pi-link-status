@@ -32,11 +32,7 @@ final class Unsupported extends LinkStatus {
 /// A valid payload, plus the instant it arrived: `sinceSeconds` is relative to
 /// the response, so ages are only correct against [receivedAt].
 final class Online extends LinkStatus {
-  const Online({
-    required this.hub,
-    required this.terminals,
-    required this.receivedAt,
-  });
+  const Online({required this.terminals, required this.receivedAt});
 
   /// Parses a decoded JSON payload. Throws [FormatException] if it does not
   /// match the contract; unknown fields are ignored on purpose, since the hub
@@ -61,21 +57,21 @@ final class Online extends LinkStatus {
     if (terminals.first.name != hub) {
       throw const FormatException('terminals[0] is not the hub');
     }
-    return Online(hub: hub, terminals: terminals, receivedAt: receivedAt);
+    return Online(terminals: terminals, receivedAt: receivedAt);
   }
-
-  final String hub;
 
   /// Hub first, then clients sorted by name — the order the hub sends.
   final List<Terminal> terminals;
   final DateTime receivedAt;
 }
 
+/// Terminal activity, in panel row order.
+enum Activity { working, compacting, idle, unknown }
+
 /// One terminal connected to the hub.
 final class Terminal {
   const Terminal({
     required this.name,
-    required this.role,
     required this.context,
     this.status,
     this.sinceSeconds,
@@ -130,7 +126,6 @@ final class Terminal {
     }
     return Terminal(
       name: name,
-      role: role,
       context: ContextUsage._fromJson(json['context'], index),
       status: status,
       sinceSeconds: sinceSeconds,
@@ -140,11 +135,17 @@ final class Terminal {
 
   final String name;
 
-  /// `hub` for the first entry, `client` for the rest.
-  final String role;
-
   /// `null` when the hub has registered this terminal but not heard from it.
   final String? status;
+
+  /// An absent or unrecognised hub status counts as unknown.
+  Activity get activity => switch (status) {
+    'thinking' => Activity.working,
+    final word? when word.startsWith('tool:') => Activity.working,
+    'compacting' => Activity.compacting,
+    'idle' => Activity.idle,
+    _ => Activity.unknown,
+  };
 
   /// Seconds in [status] at [Online.receivedAt]; `null` with [status].
   final int? sinceSeconds;
@@ -227,16 +228,14 @@ FleetState _fleetOf(List<Terminal> terminals) {
   var busy = false;
   var unknown = false;
   for (final terminal in terminals) {
-    switch (terminal.status) {
-      case 'compacting':
+    switch (terminal.activity) {
+      case Activity.compacting:
         return FleetState.compacting; // outranks everything else
-      case 'thinking':
+      case Activity.working:
         busy = true;
-      case final status? when status.startsWith('tool:'):
-        busy = true;
-      case 'idle':
+      case Activity.idle:
         break;
-      default:
+      case Activity.unknown:
         unknown = true; // absent, or a status this version does not know
     }
   }
