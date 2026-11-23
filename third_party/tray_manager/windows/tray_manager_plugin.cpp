@@ -13,23 +13,15 @@
 
 #include <algorithm>
 #include <codecvt>
-#include <functional>
 #include <map>
 #include <memory>
-#include <sstream>
 #include <string>
 
 #include "tray_icon.h"
-#include "win32_tray_shell.h"
 
 namespace {
 
-// Turns a failure into a method-channel error with a usable diagnostic.
-std::string DescribeError(DWORD last_error) {
-  std::ostringstream text;
-  text << " (GetLastError=" << last_error << ")";
-  return text.str();
-}
+using tray_manager::TrayResult;
 
 const flutter::EncodableValue* ValueOrNull(const flutter::EncodableMap& map,
                                            const char* key) {
@@ -56,9 +48,7 @@ class TrayManagerPlugin : public flutter::Plugin {
   std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> g_converter;
 
   flutter::PluginRegistrarWindows* registrar;
-  // Declared before tray_ so it outlives it: ~TrayIcon still uses the shell.
-  tray_manager::Win32TrayShell shell_{[this]() { return GetMainWindow(); }};
-  tray_manager::TrayIcon tray_{&shell_};
+  tray_manager::TrayIcon tray_;
   // do create pop-up menu only once.
   HMENU hMenu = CreatePopupMenu();
   UINT windows_taskbar_created_message_id = 0;
@@ -74,9 +64,6 @@ class TrayManagerPlugin : public flutter::Plugin {
                                                              WPARAM wparam,
                                                              LPARAM lparam);
   HWND TrayManagerPlugin::GetMainWindow();
-  void TrayManagerPlugin::DeactivateRecovery(
-      const flutter::MethodCall<flutter::EncodableValue>& method_call,
-      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   void TrayManagerPlugin::Destroy(
       const flutter::MethodCall<flutter::EncodableValue>& method_call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
@@ -197,11 +184,6 @@ std::optional<LRESULT> TrayManagerPlugin::HandleWindowProc(HWND hWnd,
   std::optional<LRESULT> result;
   if (message == WM_DESTROY) {
     tray_.Destroy();
-  } else if (message == WM_TIMER && shell_.ConsumeTimer(hWnd, wParam)) {
-    // Ours, and now spent: the state machine re-arms it only if the attempt
-    // fails again and the budget allows, so a permanent failure stops on its
-    // own. A foreign or stale WM_TIMER falls through untouched.
-    tray_.RetryNow();
   } else if (message == WM_COMMAND) {
     flutter::EncodableMap eventData = flutter::EncodableMap();
     eventData[flutter::EncodableValue("id")] =
@@ -209,7 +191,7 @@ std::optional<LRESULT> TrayManagerPlugin::HandleWindowProc(HWND hWnd,
 
     channel->InvokeMethod("onTrayMenuItemClick",
                           std::make_unique<flutter::EncodableValue>(eventData));
-  } else if (message == WM_MYMESSAGE) {
+  } else if (message == tray_manager::kTrayMessage) {
     switch (lParam) {
       case WM_LBUTTONUP:
         channel->InvokeMethod("onTrayIconMouseDown",
@@ -224,8 +206,6 @@ std::optional<LRESULT> TrayManagerPlugin::HandleWindowProc(HWND hWnd,
     };
   } else if (message == windows_taskbar_created_message_id) {
     if (windows_taskbar_created_message_id != 0) {
-      // Explorer restarted and dropped every icon: register again, with a
-      // fresh budget because the notification area may not accept us yet.
       tray_.Restore();
     }
   } else if (message == WM_POWERBROADCAST) {
@@ -252,22 +232,14 @@ HWND TrayManagerPlugin::GetMainWindow() {
   return ::GetAncestor(view->GetNativeWindow(), GA_ROOT);
 }
 
-// Local addition: stops the recovery timer at once, without giving up the icon.
-// The app calls this the moment it starts quitting, because its `destroy` may
-// be queued behind work that takes arbitrarily long. See ../../PATCHES.md.
-void TrayManagerPlugin::DeactivateRecovery(
-    const flutter::MethodCall<flutter::EncodableValue>& method_call,
-    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-  tray_.Deactivate();
-
-  result->Success();
-}
-
 void TrayManagerPlugin::Destroy(
     const flutter::MethodCall<flutter::EncodableValue>& method_call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-  tray_.Destroy();
-
+  if (!tray_.Destroy()) {
+    result->Error("shell_rejected",
+                  "The notification area refused to remove the icon");
+    return;
+  }
   result->Success(flutter::EncodableValue(true));
 }
 
@@ -282,18 +254,17 @@ void TrayManagerPlugin::SetIcon(
 
   std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> converter;
 
-  const tray_manager::ChannelDisposition disposition =
-      tray_manager::DispositionFor(tray_.SetIcon(converter.from_bytes(iconPath)));
-  if (disposition == tray_manager::ChannelDisposition::kSuccess) {
-    result->Success(flutter::EncodableValue(true));
-    return;
+  switch (tray_.SetIcon(GetMainWindow(), converter.from_bytes(iconPath))) {
+    case TrayResult::kOk:
+      result->Success(flutter::EncodableValue(true));
+      break;
+    case TrayResult::kIconMissing:
+      result->Error("icon_load_failed", "LoadImage could not read " + iconPath);
+      break;
+    case TrayResult::kShellRejected:
+      result->Error("shell_rejected", "The notification area refused the icon");
+      break;
   }
-  result->Error(
-      tray_manager::ErrorCodeFor(disposition),
-      (disposition == tray_manager::ChannelDisposition::kIconLoadFailed
-           ? "LoadImage could not read " + iconPath
-           : std::string("The notification area refused the icon")) +
-          DescribeError(shell_.last_error()));
 }
 
 void TrayManagerPlugin::SetToolTip(
@@ -307,18 +278,17 @@ void TrayManagerPlugin::SetToolTip(
 
   std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> converter;
 
-  const tray_manager::ChannelDisposition disposition = tray_manager::
-      DispositionFor(tray_.SetToolTip(converter.from_bytes(toolTip)));
-  if (disposition == tray_manager::ChannelDisposition::kSuccess) {
-    result->Success(flutter::EncodableValue(true));
-    return;
+  switch (tray_.SetToolTip(converter.from_bytes(toolTip))) {
+    case TrayResult::kOk:
+      result->Success(flutter::EncodableValue(true));
+      break;
+    case TrayResult::kIconMissing:
+      result->Error("icon_load_failed", "No tray icon is loaded");
+      break;
+    case TrayResult::kShellRejected:
+      result->Error("shell_rejected", "The notification area refused the tooltip");
+      break;
   }
-  result->Error(
-      tray_manager::ErrorCodeFor(disposition),
-      disposition == tray_manager::ChannelDisposition::kIconLoadFailed
-          ? std::string("No tray icon is loaded, so its tooltip cannot be set")
-          : "The notification area refused the tooltip" +
-                DescribeError(shell_.last_error()));
 }
 
 void TrayManagerPlugin::SetContextMenu(
@@ -371,7 +341,8 @@ void TrayManagerPlugin::GetBounds(
   const flutter::EncodableMap& args =
       std::get<flutter::EncodableMap>(*method_call.arguments());
 
-  if (!tray_.registered()) {
+  RECT rect;
+  if (!tray_.GetBounds(&rect)) {
     result->Success();
     return;
   }
@@ -379,8 +350,6 @@ void TrayManagerPlugin::GetBounds(
   double devicePixelRatio =
       std::get<double>(args.at(flutter::EncodableValue("devicePixelRatio")));
 
-  RECT rect;
-  Shell_NotifyIconGetRect(&shell_.identifier(), &rect);
   flutter::EncodableMap resultMap = flutter::EncodableMap();
 
   double x = rect.left / devicePixelRatio * 1.0f;
@@ -402,8 +371,6 @@ void TrayManagerPlugin::HandleMethodCall(
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   if (method_call.method_name().compare("destroy") == 0) {
     Destroy(method_call, std::move(result));
-  } else if (method_call.method_name().compare("deactivateRecovery") == 0) {
-    DeactivateRecovery(method_call, std::move(result));
   } else if (method_call.method_name().compare("setIcon") == 0) {
     SetIcon(method_call, std::move(result));
   } else if (method_call.method_name().compare("setToolTip") == 0) {
