@@ -210,7 +210,12 @@ class _AppState extends State<App> with WindowListener {
     // window — and with it the process — alive.
     _destroyTray();
     _queue = _queue.then(
-      (_) => _run('destroying the window', windowManager.destroy),
+      (_) => _run('closing the window', () async {
+        // On Windows destroy() only posts WM_QUIT: the runner then tears down
+        // the engine with a live window and crashes. Close via WM_DESTROY instead.
+        await windowManager.setPreventClose(false);
+        await windowManager.close();
+      }),
     );
   }
 
