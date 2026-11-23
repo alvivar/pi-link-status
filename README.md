@@ -12,9 +12,9 @@ It does not run the hub or the terminals; it only reads what the hub already rep
 
 ## What it does
 
-- **Tray icon by fleet state** — grey when status is unavailable, blue while any terminal is working
-  (thinking or running a tool) or when a state is unknown, amber while one is compacting,
-  green when every terminal is idle. The tooltip summarizes the counts.
+- **Tray icon by fleet state** — grey when status is unavailable, blue while any terminal is
+  working (thinking or running a tool) or when a state is unknown, amber while one is
+  compacting, green when every terminal is idle. The tooltip summarizes the counts.
 - **Status panel** — a compact, fixed-size window listing every terminal on the link: name,
   hub marker, current state and how long it has been in it, working directory (with your home
   folder shortened to `~`), and context-window usage (tokens used / window size, and a
@@ -59,9 +59,9 @@ directory next to it. There is no installer, autostart or settings UI.
   (it has no title bar or close button).
 - **Right-click** the icon for the menu: *Show*/*Hide*, *Mute alerts* (checkbox) and *Quit*.
   Hiding the panel never quits the app; *Quit* does.
-- A grey icon can mean no response or an unexpected one; the panel distinguishes them. When you stop the hub
-  terminal, another client promotes itself within a few seconds and the panel recovers on
-  its own.
+- A grey icon can mean no response or an unexpected one; the panel distinguishes them. When
+  you stop the hub terminal, another client promotes itself within a few seconds and the
+  panel recovers on its own.
 
 ## Development
 
@@ -80,8 +80,8 @@ dart run tool/gen_app_icon.dart    # windows/runner/resources/app_icon.ico from 
 
 Further reading in this repository:
 
-- `docs/desktop-feasibility.md` — the research behind the window behaviour on Windows
-  (why the panel activates when it opens, tray positioning limits, DPI).
+- [Window behaviour on Windows](docs/desktop-feasibility.md) — why the panel may take focus
+  and opens in the centre rather than beside the tray icon.
 - `design/grafito.html` — the panel design mockup the UI follows; `design/app-icon.svg` is the
   editable vector master of the executable icon.
 - `third_party/tray_manager/PATCHES.md` — why the tray plugin is vendored (see below).
@@ -89,16 +89,17 @@ Further reading in this repository:
 ## Third-party notice
 
 The app uses a local copy of [`tray_manager` 0.5.3](https://pub.dev/packages/tray_manager/versions/0.5.3)
-under its original [MIT license](third_party/tray_manager/LICENSE). The Windows changes report rejected tray
-updates as errors. After an Explorer restart or Windows resume, the fork first tries to update
-the existing icon registration and adds it only if that update fails. See [`PATCHES.md`](third_party/tray_manager/PATCHES.md) for the
-exact differences and what to check before switching back to a published release.
+under its original [MIT license](third_party/tray_manager/LICENSE). The Windows changes
+report rejected tray updates as errors. After an Explorer restart or Windows resume, the
+fork first tries to update the existing icon registration and adds it only if that update
+fails. See [`PATCHES.md`](third_party/tray_manager/PATCHES.md) for the exact differences and
+what to check before switching back to a published release.
 
 ## Scope and limits
 
 - **Windows only.** The app ships only a Windows runner.
 - The alert is the panel opening, not an OS notification, sound or global shortcut.
-- The panel takes focus when it opens (see `docs/desktop-feasibility.md` for why), and it is
-  centred on screen rather than anchored to the tray.
+- The panel stays on top of other windows while visible. It opens in the centre and may take
+  focus; see the [window behaviour decision](docs/desktop-feasibility.md) for why.
 - The app shows what the hub reports: a terminal that is connected but stuck still counts as
   connected, and an unrecognised `status` word is shown as-is and counted as *unknown*.
