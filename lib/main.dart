@@ -30,8 +30,7 @@ Future<void> main() async {
   // maximize style (window_manager.cpp:847).
   await windowManager.setResizable(false);
   await windowManager.setMaximizable(false);
-  // Turns the close button and ⌘W into onWindowClose, so the window hides
-  // instead of being destroyed. Quitting is a tray decision.
+  // Alt+F4 hides the panel; only Quit in the tray menu exits.
   await windowManager.setPreventClose(true);
   runApp(const App());
 }
@@ -61,11 +60,6 @@ class _AppState extends State<App> with WindowListener {
   /// fast clicks toggle twice instead of showing twice.
   bool _wanted = false;
 
-  /// Counts visibility intents. A failed action reconciles [_wanted] only
-  /// while its own intent is still the newest, because clicking twice returns
-  /// to the same boolean while being a newer decision.
-  int _wantedRevision = 0;
-
   /// Visibility actually applied by the plugin. Drives the menu and the tick.
   bool _visible = false;
 
@@ -77,9 +71,6 @@ class _AppState extends State<App> with WindowListener {
 
   /// No new work is accepted. Set synchronously by quit and by disposal.
   bool _stopped = false;
-
-  /// Whether what the owner allocated was already freed.
-  bool _released = false;
 
   @override
   void initState() {
@@ -103,7 +94,7 @@ class _AppState extends State<App> with WindowListener {
   void dispose() {
     _stop();
     _destroyTray();
-    _release();
+    _lastAllIdle.dispose();
     super.dispose();
   }
 
@@ -117,15 +108,7 @@ class _AppState extends State<App> with WindowListener {
     _tray.deactivate();
     windowManager.removeListener(this);
     _poller.status.removeListener(_onStatus);
-    // Returns immediately; the attempt in flight settles its own cleanup.
     _poller.dispose();
-  }
-
-  /// Frees what the owner allocated. Idempotent: quit and disposal both ask.
-  void _release() {
-    if (_released) return;
-    _released = true;
-    _lastAllIdle.dispose();
   }
 
   /// Removes the icon once the queue drains, so quitting or an ordinary
@@ -167,16 +150,12 @@ class _AppState extends State<App> with WindowListener {
     final alert = _alert.observe(status, DateTime.now());
     _lastAllIdle.value = _alert.lastAllIdle;
     if (alert) _setVisible(true);
-    _enqueue(
-      'syncing the tray',
-      () => _tray.sync(status, muted: _alert.muted, windowVisible: _visible),
-    );
+    _enqueue('syncing the tray', _syncTray);
   }
 
   void _setVisible(bool visible) {
     if (_stopped) return;
     _wanted = visible;
-    _wantedRevision++;
     _enqueue(
       visible ? 'showing the window' : 'hiding the window',
       _applyVisibility,
@@ -188,32 +167,15 @@ class _AppState extends State<App> with WindowListener {
   /// without showing or activating it again.
   Future<void> _applyVisibility() async {
     final target = _wanted;
-    final revision = _wantedRevision;
     if (target == _visible) return;
-    try {
-      if (target) {
-        // The plugin's own centring, and its ordinary activating show: taking
-        // focus is accepted for v1.
-        await windowManager.center();
-        await windowManager.show();
-      } else {
-        await windowManager.hide();
-      }
-    } catch (_) {
-      // The window did not move: put the intent back on what is real, so the
-      // next click retries instead of toggling away from a state that was
-      // never reached — but only while this is still the newest intent. Two
-      // clicks during the failed call ask for the same boolean again, and
-      // that newer request must survive the rollback.
-      if (revision == _wantedRevision) _wanted = _visible;
-      rethrow;
+    if (target) {
+      await windowManager.center();
+      await windowManager.show();
+    } else {
+      await windowManager.hide();
     }
     _apply(visible: target);
-    await _tray.sync(
-      _poller.status.value,
-      muted: _alert.muted,
-      windowVisible: _visible,
-    );
+    await _syncTray();
   }
 
   /// Records the visibility the plugin applied and rebuilds the window with it.
@@ -226,15 +188,14 @@ class _AppState extends State<App> with WindowListener {
     if (_stopped || !mounted) return;
     setState(() => _alert.muted = !_alert.muted);
     // Muting neither hides the window nor replays suppressed alerts.
-    _enqueue(
-      'syncing the tray',
-      () => _tray.sync(
-        _poller.status.value,
-        muted: _alert.muted,
-        windowVisible: _visible,
-      ),
-    );
+    _enqueue('syncing the tray', _syncTray);
   }
+
+  Future<void> _syncTray() => _tray.sync(
+    _poller.status.value,
+    muted: _alert.muted,
+    windowVisible: _visible,
+  );
 
   /// Close means hide: with preventClose the window is never destroyed.
   @override
@@ -248,12 +209,9 @@ class _AppState extends State<App> with WindowListener {
     // step is independent: a tray that fails to disappear must not keep the
     // window — and with it the process — alive.
     _destroyTray();
-    _queue = _queue.then((_) async {
-      _release();
-      // Windows: posts WM_QUIT, so the runner's message loop ends and the
-      // process exits by itself. No exit(0) papering over a stuck cleanup.
-      await _run('destroying the window', windowManager.destroy);
-    });
+    _queue = _queue.then(
+      (_) => _run('destroying the window', windowManager.destroy),
+    );
   }
 
   @override
