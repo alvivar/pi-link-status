@@ -1,3 +1,4 @@
+// Local addition to tray_manager 0.5.3; see ../PATCHES.md.
 #ifndef TRAY_MANAGER_WINDOWS_TRAY_ICON_H_
 #define TRAY_MANAGER_WINDOWS_TRAY_ICON_H_
 
@@ -33,8 +34,8 @@ class TrayIcon {
     candidate.uCallbackMessage = kTrayMessage;
     candidate.uFlags |= NIF_MESSAGE | NIF_ICON;
     if (!Apply(candidate)) {
-      // Keep the first loaded icon for Restore, but never discard a previously
-      // accepted icon for a replacement the shell refused.
+      // Keep the first loaded icon for Restore. If we already hold an icon,
+      // keep that one instead of the rejected replacement.
       if (!data_.hIcon) {
         data_ = candidate;
       } else {

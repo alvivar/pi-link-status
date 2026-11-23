@@ -88,13 +88,11 @@ Further reading in this repository:
 
 ## Third-party notice
 
-`third_party/tray_manager/` is a copy of the published
-[`tray_manager`](https://pub.dev/packages/tray_manager) 0.5.3 package with Windows fixes for
-initialization, failure reporting and bounded recovery. The app uses the local
-`deactivateRecovery()` method on quit, so removing `dependency_overrides` in `pubspec.yaml`
-is not a drop-in migration. The upstream [MIT license](third_party/tray_manager/LICENSE)
-is kept verbatim; see [`PATCHES.md`](third_party/tray_manager/PATCHES.md) for provenance
-and what needs to be verified before replacing the copy.
+The app uses a local copy of [`tray_manager` 0.5.3](https://pub.dev/packages/tray_manager/versions/0.5.3)
+under its original [MIT license](third_party/tray_manager/LICENSE). The Windows changes report rejected tray
+updates as errors. After an Explorer restart or Windows resume, the fork first tries to update
+the existing icon registration and adds it only if that update fails. See [`PATCHES.md`](third_party/tray_manager/PATCHES.md) for the
+exact differences and what to check before switching back to a published release.
 
 ## Scope and limits
 

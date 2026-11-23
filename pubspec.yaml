@@ -12,10 +12,8 @@ dependencies:
   tray_manager: ^0.5.3
   window_manager: ^0.5.2
 
-# The vendored tray_manager fixes Windows initialization and adds failure
-# reporting and bounded recovery, including deactivateRecovery() used by the
-# app on quit. Don't remove the override without migrating that behavior.
-# See third_party/tray_manager/PATCHES.md.
+# The Windows fork reports rejected tray updates so the app can retry them.
+# See third_party/tray_manager/PATCHES.md before switching to the hosted package.
 dependency_overrides:
   tray_manager:
     path: third_party/tray_manager
