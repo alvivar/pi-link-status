@@ -114,8 +114,7 @@ class StatusView extends StatefulWidget {
 
 class _StatusViewState extends State<StatusView> {
   /// `~` shortening is display-only; an unset home simply shortens nothing.
-  static final _home =
-      Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'] ?? '';
+  static final _home = Platform.environment['USERPROFILE'] ?? '';
 
   /// Shared with the scrollbar, which is the only overflow affordance.
   final _scroll = ScrollController();

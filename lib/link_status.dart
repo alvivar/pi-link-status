@@ -272,28 +272,17 @@ String formatDuration(int seconds) {
   return '${seconds ~/ 3600}h';
 }
 
-/// Replaces [home] with `~` in a display path. Accepts either separator and
-/// only matches on a directory boundary, so `/home/andrew` is not shortened
-/// against `/home/andre`.
+/// Shortens a Windows home directory on a directory boundary, ignoring case.
 String shortenHome(String path, String home) {
-  if (home.isEmpty) return path;
   final normalizedHome = _normalizeSeparators(home);
   if (normalizedHome.isEmpty) return path;
   final normalizedPath = _normalizeSeparators(path);
-  // Windows compares paths case-insensitively and POSIX does not, so the
-  // syntax of the home decides. Display keeps the original casing.
-  final fold = _isWindowsPath(home);
-  final comparableHome = fold ? normalizedHome.toLowerCase() : normalizedHome;
-  final comparablePath = fold ? normalizedPath.toLowerCase() : normalizedPath;
+  final comparableHome = normalizedHome.toLowerCase();
+  final comparablePath = normalizedPath.toLowerCase();
   if (comparablePath == comparableHome) return '~';
   if (!comparablePath.startsWith('$comparableHome/')) return path;
   return '~${normalizedPath.substring(normalizedHome.length)}';
 }
-
-/// A drive letter or a backslash: enough to tell a Windows path from a POSIX
-/// one without reading the ambient platform, which keeps this pure.
-bool _isWindowsPath(String path) =>
-    path.contains(r'\') || RegExp(r'^[A-Za-z]:').hasMatch(path);
 
 /// Collapses runs of either separator to `/` and drops trailing ones, so
 /// comparison and the suffix agree on lengths.

@@ -1,9 +1,8 @@
 // Generates the tray icons committed under assets/tray/.
 // Run with: dart run tool/gen_icons.dart
 //
-// Each fleet state gets a filled circle on a transparent background: a 256x256
-// PNG for macOS/Linux and a multi-size ICO for Windows. The generated files are
-// committed, so building the app never requires this script.
+// Each fleet state gets a multi-size Windows ICO with a filled circle on a
+// transparent background. Building the app uses the committed icons.
 import 'dart:io';
 
 import 'package:image/image.dart';
@@ -37,9 +36,6 @@ void main() {
       antialias: true,
     );
 
-    final png = File('${dir.path}/$state.png')
-      ..writeAsBytesSync(encodePng(master));
-
     final frames = [
       for (final size in _icoSizes)
         size == _size
@@ -54,6 +50,6 @@ void main() {
     final ico = File('${dir.path}/$state.ico')
       ..writeAsBytesSync(IcoEncoder().encodeImages(frames));
 
-    stdout.writeln('${png.path} · ${ico.path} (${_icoSizes.join(', ')})');
+    stdout.writeln('${ico.path} (${_icoSizes.join(', ')})');
   }
 }

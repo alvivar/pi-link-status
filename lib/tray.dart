@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:tray_manager/tray_manager.dart';
@@ -62,14 +61,10 @@ class Tray with TrayListener {
       await trayManager.setIcon(icon);
       _icon = icon;
     }
-    // Linux (AppIndicator) has no tooltip: the method is not implemented and
-    // throws MissingPluginException, so it is never called there.
-    if (!Platform.isLinux) {
-      final tooltip = _tooltipFor(status);
-      if (tooltip != _tooltip) {
-        await trayManager.setToolTip(tooltip);
-        _tooltip = tooltip;
-      }
+    final tooltip = _tooltipFor(status);
+    if (tooltip != _tooltip) {
+      await trayManager.setToolTip(tooltip);
+      _tooltip = tooltip;
     }
   }
 
@@ -99,9 +94,7 @@ class Tray with TrayListener {
 
   @override
   void onTrayIconRightMouseDown() {
-    // Not implemented on Linux, where AppIndicator opens the menu itself; the
-    // 'Show' item is what keeps the window reachable there.
-    if (!_active || Platform.isLinux) return;
+    if (!_active) return;
     // Deliberately not serialized with [sync]: the menu must open at click
     // time, not behind a poll's icon update. It applies no app state — but its
     // failure is reported rather than dropped on the floor.
@@ -138,7 +131,7 @@ class Tray with TrayListener {
       FleetState.busy || FleetState.unknown => 'busy',
       FleetState.idle => 'idle',
     };
-    return 'assets/tray/$asset.${Platform.isWindows ? 'ico' : 'png'}';
+    return 'assets/tray/$asset.ico';
   }
 
   Menu _menuFor(bool muted, bool windowVisible) => Menu(

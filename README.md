@@ -74,7 +74,7 @@ Tray icons and the executable icon are generated files and committed, so a norma
 needs the generators. To regenerate after editing the sources:
 
 ```powershell
-dart run tool/gen_icons.dart       # assets/tray/*.png and *.ico from the state palette
+dart run tool/gen_icons.dart       # assets/tray/*.ico from the state palette
 dart run tool/gen_app_icon.dart    # windows/runner/resources/app_icon.ico from design/app-icon.png
 ```
 
@@ -96,8 +96,7 @@ exact differences and what to check before switching back to a published release
 
 ## Scope and limits
 
-- **Windows only.** The `linux/` and `macos/` directories are Flutter scaffolding and have not
-  been built or tested; the vendored plugin's non-Windows sources are unmodified and unused.
+- **Windows only.** The app ships only a Windows runner.
 - The alert is the panel opening, not an OS notification, sound or global shortcut.
 - The panel takes focus when it opens (see `docs/desktop-feasibility.md` for why), and it is
   centred on screen rather than anchored to the tray.
