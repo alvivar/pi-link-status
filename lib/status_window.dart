@@ -94,7 +94,6 @@ class StatusView extends StatefulWidget {
     required this.muted,
     required this.visible,
     required this.onTap,
-    this.clock = DateTime.now,
   });
 
   final ValueListenable<LinkStatus> status;
@@ -109,12 +108,6 @@ class StatusView extends StatefulWidget {
   /// Hides the window. A click anywhere counts; scrolling does not.
   final VoidCallback onTap;
 
-  /// The clock the ages are measured against. Injected so tests can advance
-  /// time deterministically, since a widget test's fake timers do not move
-  /// [DateTime.now].
-  @visibleForTesting
-  final DateTime Function() clock;
-
   @override
   State<StatusView> createState() => _StatusViewState();
 }
@@ -127,7 +120,7 @@ class _StatusViewState extends State<StatusView> {
   /// Shared with the scrollbar, which is the only overflow affordance.
   final _scroll = ScrollController();
 
-  late DateTime _now = widget.clock();
+  DateTime _now = DateTime.now();
   Timer? _tick;
 
   @override
@@ -141,7 +134,7 @@ class _StatusViewState extends State<StatusView> {
     super.didUpdateWidget(oldWidget);
     if (widget.visible == oldWidget.visible) return;
     if (widget.visible) {
-      _now = widget.clock(); // hidden time passed: catch up before showing
+      _now = DateTime.now(); // hidden time passed: catch up before showing
       _startTicking();
     } else {
       _tick?.cancel();
@@ -159,7 +152,7 @@ class _StatusViewState extends State<StatusView> {
   void _startTicking() {
     _tick?.cancel();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() => _now = widget.clock());
+      setState(() => _now = DateTime.now());
     });
   }
 

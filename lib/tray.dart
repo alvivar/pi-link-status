@@ -65,7 +65,7 @@ class Tray with TrayListener {
     // Linux (AppIndicator) has no tooltip: the method is not implemented and
     // throws MissingPluginException, so it is never called there.
     if (!Platform.isLinux) {
-      final tooltip = tooltipFor(status);
+      final tooltip = _tooltipFor(status);
       if (tooltip != _tooltip) {
         await trayManager.setToolTip(tooltip);
         _tooltip = tooltip;
@@ -155,8 +155,7 @@ class Tray with TrayListener {
 /// One line, ≤ 127 characters (the Windows limit). Only the counts vary, and
 /// no name from the payload is interpolated, so the length is bounded by
 /// construction.
-@visibleForTesting
-String tooltipFor(LinkStatus status) {
+String _tooltipFor(LinkStatus status) {
   if (status is! Online) {
     return status is Unsupported
         ? 'pi-link · unexpected /status response'

@@ -11,11 +11,7 @@ import 'link_status.dart';
 /// Anything ambiguous — an unknown status, a terminal leaving, the hub going
 /// away — resets the confirmation instead of counting as completion.
 class IdleAlert {
-  IdleAlert({this.confirmations = 2}) : assert(confirmations >= 1);
-
-  /// Consecutive idle samples required before announcing. Two at a 2 s poll is
-  /// roughly 2–4 s after the transition; lower values exist for tests.
-  final int confirmations;
+  static const _confirmations = 2;
 
   /// Suppresses the announcement without touching the machine: membership,
   /// arming and the confirmation streak all keep running, and the historical
@@ -30,7 +26,7 @@ class IdleAlert {
   /// Recognized work has been observed and not yet answered by a confirmation.
   bool _armed = false;
 
-  /// Consecutive idle samples so far, capped at [confirmations].
+  /// Consecutive idle samples so far, capped at [_confirmations].
   int _idleStreak = 0;
 
   /// Names in the previous Online snapshot, or `null` when the last sample was
@@ -81,9 +77,9 @@ class IdleAlert {
       case FleetState.idle:
         // Sustained idle changes nothing: neither a second alert nor a moving
         // historical time.
-        if (_idleStreak >= confirmations) return false;
+        if (_idleStreak >= _confirmations) return false;
         _idleStreak++;
-        if (_idleStreak < confirmations) return false;
+        if (_idleStreak < _confirmations) return false;
         // Confirmed. The time is recorded even when unarmed or muted.
         _lastAllIdle = now;
         final wasArmed = _armed;

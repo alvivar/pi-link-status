@@ -13,10 +13,7 @@ const _windowSize = Size(420, 320);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await windowManager.ensureInitialized();
-  // No show() here: the window must not appear until asked for. The Windows
-  // runner creates it without WS_VISIBLE and no longer shows it on the first
-  // frame, so nothing on the native side has to be undone; [App] still hides
-  // once after that frame as a defensive step.
+  // The Windows runner starts hidden. Show the window only when asked.
   await windowManager.waitUntilReadyToShow(
     const WindowOptions(
       size: _windowSize,
@@ -40,11 +37,7 @@ Future<void> main() async {
 }
 
 class App extends StatefulWidget {
-  const App({super.key, this.poller});
-
-  /// Injected by tests only, so they never reach the real hub port.
-  @visibleForTesting
-  final Poller? poller;
+  const App({super.key});
 
   @override
   State<App> createState() => _AppState();
@@ -53,7 +46,7 @@ class App extends StatefulWidget {
 /// The only owner: poller, alert machine, tray, historical time and
 /// visibility. Everything else receives what it needs.
 class _AppState extends State<App> with WindowListener {
-  late final Poller _poller = widget.poller ?? Poller();
+  final _poller = Poller();
   final _alert = IdleAlert();
   late final _tray = Tray(
     onToggleWindow: () => _setVisible(!_wanted),
@@ -103,16 +96,6 @@ class _AppState extends State<App> with WindowListener {
       } finally {
         _poller.start();
       }
-    });
-    // Startup is already hidden: the runner creates the window without
-    // WS_VISIBLE and never shows it, and [_visible] starts false, so this hide
-    // is expected to change nothing. It stays as a cheap guard for the case
-    // where something else along the startup path puts the window on screen.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _enqueue('hiding the window at startup', () async {
-        await windowManager.hide();
-        _apply(visible: false);
-      });
     });
   }
 

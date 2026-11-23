@@ -19,8 +19,6 @@ dependency_overrides:
     path: third_party/tray_manager
 
 dev_dependencies:
-  flutter_test:
-    sdk: flutter
   flutter_lints: ^6.0.0
   image: ^4.9.2
 
