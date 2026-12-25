@@ -1,6 +1,7 @@
 #include "desktop_shell.h"
 
 #include <flutter/standard_method_codec.h>
+#include <flutter_windows.h>
 
 #include <iostream>
 #include <string>
@@ -13,6 +14,24 @@ constexpr UINT kVisibility = 1;
 constexpr UINT kMute = 2;
 constexpr UINT kQuit = 3;
 
+SIZE PanelSize(UINT dpi) {
+  return {MulDiv(420, dpi, 96), MulDiv(320, dpi, 96)};
+}
+
+bool CenterPanel(HWND window, HMONITOR monitor, UINT dpi) {
+  MONITORINFO info = {};
+  info.cbSize = sizeof(info);
+  if (!GetMonitorInfoW(monitor, &info)) return false;
+
+  // Work-area coordinates are already in physical pixels and may be negative.
+  const RECT& work = info.rcWork;
+  const SIZE size = PanelSize(dpi);
+  const int x = work.left + (work.right - work.left - size.cx) / 2;
+  const int y = work.top + (work.bottom - work.top - size.cy) / 2;
+  return SetWindowPos(window, HWND_TOPMOST, x, y, size.cx, size.cy,
+                      SWP_NOACTIVATE);
+}
+
 std::wstring Utf16(const std::string& text) {
   // UTF-8 never expands to more UTF-16 code units than its byte count.
   std::wstring output(text.size(), L'\0');
@@ -24,6 +43,19 @@ std::wstring Utf16(const std::string& text) {
 }
 
 }  // namespace
+
+SIZE DesktopShell::InitialSize() {
+  // The hidden window starts at (0, 0) on the primary monitor.
+  return PanelSize(FlutterDesktopGetDpiForHWND(nullptr));
+}
+
+void DesktopShell::OnDpiChanged(HWND window, UINT dpi, const RECT& suggested) {
+  HMONITOR monitor = MonitorFromRect(&suggested, MONITOR_DEFAULTTONEAREST);
+  if (!CenterPanel(window, monitor, dpi)) {
+    std::cerr << "Cannot resize the panel for DPI change: " << GetLastError()
+              << '\n';
+  }
+}
 
 void DesktopShell::Attach(HWND window, flutter::BinaryMessenger* messenger) {
   window_ = window;
@@ -48,7 +80,31 @@ void DesktopShell::Detach() {
 void DesktopShell::HandleCall(const flutter::MethodCall<EncodableValue>& call,
                               flutter::MethodResult<EncodableValue>* result) {
   const auto& method = call.method_name();
-  if (method == "setMuted") {
+  if (method == "show") {
+    POINT cursor;
+    if (!GetCursorPos(&cursor)) cursor = {0, 0};
+    HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+    if (!CenterPanel(window_, monitor, dpi)) {
+      result->Error("position_failed", "Cannot center the status panel");
+      return;
+    }
+    ShowWindow(window_, SW_SHOW);
+    SetForegroundWindow(window_);
+    result->Success();
+  } else if (method == "hide") {
+    ShowWindow(window_, SW_HIDE);
+    result->Success();
+  } else if (method == "quit") {
+    // Flutter may consume WM_CLOSE and post it again. Let both through so
+    // WM_DESTROY tears down the engine before the message loop ends.
+    allow_close_ = true;
+    if (!PostMessageW(window_, WM_CLOSE, 0, 0)) {
+      result->Error("close_failed", "Cannot post WM_CLOSE to the status panel");
+      return;
+    }
+    result->Success();
+  } else if (method == "setMuted") {
     muted_ = std::get<bool>(*call.arguments());
     result->Success();
   } else if (method == "destroyTray") {
@@ -87,6 +143,10 @@ void DesktopShell::HandleCall(const flutter::MethodCall<EncodableValue>& call,
 
 bool DesktopShell::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
   if (!channel_) return false;
+  if (message == WM_CLOSE && !allow_close_) {
+    channel_->InvokeMethod("windowClose", nullptr);
+    return true;
+  }
   if (message == kTrayMessage) {
     if (quitting_) return true;
     if (lparam == WM_LBUTTONUP) {
@@ -142,7 +202,7 @@ void DesktopShell::ShowMenu() {
       channel_->InvokeMethod("toggleMute", nullptr);
       break;
     case kQuit:
-      // A second popup can block SC_CLOSE while Dart removes the icon.
+      // Don't let a second popup run while Dart removes the icon and closes.
       quitting_ = true;
       channel_->InvokeMethod("quit", nullptr);
       break;

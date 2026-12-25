@@ -1,27 +1,23 @@
 # Why the status panel opens in the centre
 
-The original goal was to show the all-idle alert beside the tray icon without taking focus
-away from the user's terminal. Two findings changed that decision.
+The panel is a fixed 420×320 logical pixels. Both a manual opening and an all-idle alert
+centre it in the work area of the monitor under the pointer, falling back to the primary
+monitor if the pointer position is unavailable. An alert does not move an open panel.
 
-**Focus.** In `window_manager` 0.5.2, `show()` forwards its `inactive` argument, but the
-Windows handler ignores it: `Show()` calls `ShowWindowAsync` with `SW_SHOW` and requests
-the foreground with `SetForegroundWindow`. In the original experiment the panel took focus
-on some openings but not on others. Calling `blur()` afterwards did not restore the
-previous window: the plugin selects the next visible window in Z-order, which in one run
-was an unrelated window. Changing opacity avoided activation only in a test that had
-already shown and activated the window. Opacity does not show a window that starts hidden.
+**Position.** The original idea was to open beside the tray icon. With an auto-hidden
+taskbar, the reported icon rectangle extended 94 physical pixels below the monitor in
+one experiment. Centring in the work area avoids relying on where Explorer puts the
+icon or whether the taskbar is visible. The [Windows runner](../windows/runner/desktop_shell.cpp)
+uses signed screen coordinates and scales only the panel size for the monitor's DPI.
 
-**Position.** With the taskbar set to auto-hide, the experiment measured a tray icon
-rectangle extending 94 physical pixels below the monitor. Positioning a panel relative to
-that rectangle alone cannot keep it on screen. Neither `tray_manager` nor `window_manager`
-provides a Windows API to query the tray monitor's work area directly. `window_manager`
-uses its transitive `screen_retriever` dependency internally for centring.
+**Focus.** The panel opens on top and requests the foreground so Esc can dismiss it.
+Windows decides whether to grant that request. We do not try to return focus by sending
+the panel to the back: the next window in Z-order need not be the user's terminal.
 
-**Decision for v1.** Keep the panel hidden until needed. For both manual opening and an
-alert, [the app](../lib/main.dart) centres the panel and calls `show()`; to dismiss it,
-it calls `hide()`. While visible it stays on top and has no taskbar entry. Opening may
-take focus. This avoids tray positioning code, a native bridge and new dependencies.
+**Lifetime.** The runner creates a hidden, frameless tool window, excluded from the
+taskbar and Alt+Tab. [The app](../lib/main.dart) treats a click, Esc and a normal close
+request as hide actions. Only *Quit* in the tray menu lets the window close and the
+process exit.
 
-The original experiments used Flutter 3.47.2, `window_manager` 0.5.2 and `tray_manager`
-0.5.3 on Windows 11 with one monitor at 200% scale. To read the full report and its
-measurements: `git show b4bdac8:docs/desktop-feasibility.md`.
+For the original experiments on Windows 11, see
+`git show b4bdac8:docs/desktop-feasibility.md`.

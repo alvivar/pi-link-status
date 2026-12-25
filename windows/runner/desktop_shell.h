@@ -11,6 +11,9 @@
 // Lives with the runner window. Only the channel depends on the engine.
 class DesktopShell {
  public:
+  static SIZE InitialSize();
+  static void OnDpiChanged(HWND window, UINT dpi, const RECT& suggested);
+
   void Attach(HWND window, flutter::BinaryMessenger* messenger);
   void Detach();
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
@@ -27,6 +30,7 @@ class DesktopShell {
   bool muted_ = false;
   bool menu_open_ = false;
   bool quitting_ = false;
+  bool allow_close_ = false;
 };
 
 #endif  // RUNNER_DESKTOP_SHELL_H_

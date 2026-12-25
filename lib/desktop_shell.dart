@@ -6,6 +6,7 @@ class DesktopShell {
   static const _channel = MethodChannel('pi_link_status/desktop_shell');
 
   void listen({
+    required VoidCallback onWindowClose,
     required VoidCallback onToggleWindow,
     required ValueChanged<bool> onSetVisible,
     required VoidCallback onToggleMute,
@@ -14,6 +15,8 @@ class DesktopShell {
   }) {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
+        case 'windowClose':
+          onWindowClose();
         case 'toggleWindow':
           onToggleWindow();
         case 'show':
@@ -33,6 +36,12 @@ class DesktopShell {
   }
 
   void stopListening() => _channel.setMethodCallHandler(null);
+
+  Future<void> show() => _channel.invokeMethod('show');
+
+  Future<void> hide() => _channel.invokeMethod('hide');
+
+  Future<void> quit() => _channel.invokeMethod('quit');
 
   Future<void> setIcon(String path) => _channel.invokeMethod('setIcon', path);
 

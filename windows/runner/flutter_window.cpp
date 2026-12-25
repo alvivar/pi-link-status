@@ -28,14 +28,7 @@ bool FlutterWindow::OnCreate() {
   shell_.Attach(GetHandle(), flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  // Deliberately no first-frame Show(). This app lives in the tray: the window
-  // is created without WS_VISIBLE (see win32_window.cpp) and stays hidden until
-  // Dart asks for it, so the default runner's "show on first frame" callback
-  // would flash the window on every launch. The engine still renders into the
-  // hidden window, so the first user-triggered show has content immediately.
-  // This matches window_manager's own example runner, which drops both the
-  // callback and the ForceRedraw() that only existed to trigger it.
-
+  // No first-frame Show: the panel stays hidden until Dart requests it.
   return true;
 }
 
@@ -56,7 +49,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
 
-  // Give Flutter, including plugins, an opportunity to handle window messages.
+  // Flutter must see DPI changes before we resize the view.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
         flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
@@ -67,6 +60,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_DPICHANGED:
+      DesktopShell::OnDpiChanged(hwnd, HIWORD(wparam),
+                                 *reinterpret_cast<const RECT*>(lparam));
+      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

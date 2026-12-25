@@ -1,39 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:window_manager/window_manager.dart';
 
+import 'desktop_shell.dart';
 import 'idle_alert.dart';
 import 'poller.dart';
 import 'status_window.dart';
 import 'tray.dart';
 
-/// Logical size of the status window. Fixed: there is nothing to resize.
-const _windowSize = Size(420, 320);
-
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await windowManager.ensureInitialized();
-  // The Windows runner starts hidden. Show the window only when asked.
-  await windowManager.waitUntilReadyToShow(
-    const WindowOptions(
-      size: _windowSize,
-      center: true,
-      skipTaskbar: true,
-      alwaysOnTop: true,
-      title: 'pi-link status',
-    ),
-  );
-  await windowManager.setAsFrameless();
-  // WindowOptions.size is only the initial size and the plugin starts
-  // resizable, so 420×320 stays an invariant only by dropping WS_THICKFRAME
-  // (window_manager.cpp:812) — which also disables Aero Snap — and the
-  // maximize style (window_manager.cpp:847).
-  await windowManager.setResizable(false);
-  await windowManager.setMaximizable(false);
-  // Alt+F4 hides the panel; only Quit in the tray menu exits.
-  await windowManager.setPreventClose(true);
-  runApp(const App());
-}
+void main() => runApp(const App());
 
 class App extends StatefulWidget {
   const App({super.key});
@@ -44,10 +18,11 @@ class App extends StatefulWidget {
 
 /// The only owner: poller, alert machine, tray, historical time and
 /// visibility. Everything else receives what it needs.
-class _AppState extends State<App> with WindowListener {
+class _AppState extends State<App> {
   final _poller = Poller();
   final _alert = IdleAlert();
-  final _tray = Tray();
+  final _shell = DesktopShell();
+  late final _tray = Tray(_shell);
 
   /// Historical "all idle" time, mirrored from [IdleAlert] for the window.
   final _lastAllIdle = ValueNotifier<DateTime?>(null);
@@ -56,7 +31,7 @@ class _AppState extends State<App> with WindowListener {
   /// fast clicks toggle twice instead of showing twice.
   bool _wanted = false;
 
-  /// Visibility actually applied by the plugin. Drives the panel's tick.
+  /// Visibility applied by the runner. Drives the panel's tick.
   bool _visible = false;
 
   /// Serializes every native call: window and tray share one queue, so a poll
@@ -71,7 +46,14 @@ class _AppState extends State<App> with WindowListener {
   @override
   void initState() {
     super.initState();
-    windowManager.addListener(this);
+    _shell.listen(
+      onWindowClose: () => _setVisible(false),
+      onToggleWindow: () => _setVisible(!_wanted),
+      onSetVisible: _setVisible,
+      onToggleMute: _toggleMute,
+      onQuit: _quit,
+      onRestoreFailed: _tray.invalidate,
+    );
     _poller.status.addListener(_onStatus);
     // Ordered startup: listeners and tray first, polling only once the tray
     // exists, so the very first sample has somewhere to land.
@@ -79,12 +61,7 @@ class _AppState extends State<App> with WindowListener {
       // The poller starts even if the tray failed: a broken icon must not
       // leave the window blind as well.
       try {
-        await _tray.init(
-          onToggleWindow: () => _setVisible(!_wanted),
-          onSetVisible: _setVisible,
-          onToggleMute: _toggleMute,
-          onQuit: _quit,
-        );
+        await _syncTray();
       } finally {
         _poller.start();
       }
@@ -104,9 +81,7 @@ class _AppState extends State<App> with WindowListener {
   void _stop() {
     if (_stopped) return;
     _stopped = true;
-    // Stop receiving tray actions before the queue drains.
-    _tray.deactivate();
-    windowManager.removeListener(this);
+    _shell.stopListening();
     _poller.status.removeListener(_onStatus);
     _poller.dispose();
   }
@@ -169,18 +144,11 @@ class _AppState extends State<App> with WindowListener {
     final target = _wanted;
     if (target == _visible) return;
     if (target) {
-      await windowManager.center();
-      await windowManager.show();
+      await _shell.show();
     } else {
-      await windowManager.hide();
+      await _shell.hide();
     }
-    _apply(visible: target);
-  }
-
-  /// Records the visibility the plugin applied and rebuilds the window with it.
-  void _apply({required bool visible}) {
-    if (!mounted || _stopped || visible == _visible) return;
-    setState(() => _visible = visible);
+    if (mounted && !_stopped) setState(() => _visible = target);
   }
 
   void _toggleMute() {
@@ -193,10 +161,6 @@ class _AppState extends State<App> with WindowListener {
   Future<void> _syncTray() =>
       _tray.sync(_poller.status.value, muted: _alert.muted);
 
-  /// Close means hide: with preventClose the window is never destroyed.
-  @override
-  void onWindowClose() => _setVisible(false);
-
   /// Stops everything in order and lets the process end on its own.
   void _quit() {
     if (_stopped) return;
@@ -205,14 +169,7 @@ class _AppState extends State<App> with WindowListener {
     // step is independent: a tray that fails to disappear must not keep the
     // window — and with it the process — alive.
     _destroyTray();
-    _queue = _queue.then(
-      (_) => _run('closing the window', () async {
-        // On Windows destroy() only posts WM_QUIT: the runner then tears down
-        // the engine with a live window and crashes. Close via WM_DESTROY instead.
-        await windowManager.setPreventClose(false);
-        await windowManager.close();
-      }),
-    );
+    _queue = _queue.then((_) => _run('closing the window', _shell.quit));
   }
 
   @override

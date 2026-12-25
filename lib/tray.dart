@@ -1,14 +1,14 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
-
 import 'desktop_shell.dart';
 import 'link_status.dart';
 
 /// Only cache values the shell accepted. A failed update is retried on the
 /// next sample without disturbing the last working icon.
 class Tray {
-  final _shell = DesktopShell();
+  Tray(this._shell);
+
+  final DesktopShell _shell;
   final _executable = File(Platform.resolvedExecutable);
 
   String? _icon;
@@ -16,23 +16,10 @@ class Tray {
   bool? _muted;
   bool _destroyed = false;
 
-  Future<void> init({
-    required VoidCallback onToggleWindow,
-    required ValueChanged<bool> onSetVisible,
-    required VoidCallback onToggleMute,
-    required VoidCallback onQuit,
-  }) {
-    _shell.listen(
-      onToggleWindow: onToggleWindow,
-      onSetVisible: onSetVisible,
-      onToggleMute: onToggleMute,
-      onQuit: onQuit,
-      onRestoreFailed: () {
-        _icon = null;
-        _tooltip = null;
-      },
-    );
-    return sync(const NoHub(), muted: false);
+  /// After a failed restore, reapply the icon and tooltip on the next poll.
+  void invalidate() {
+    _icon = null;
+    _tooltip = null;
   }
 
   Future<void> sync(LinkStatus status, {required bool muted}) async {
@@ -61,8 +48,6 @@ class Tray {
       _tooltip = tooltip;
     }
   }
-
-  void deactivate() => _shell.stopListening();
 
   /// Quit and disposal may both ask to remove the icon.
   Future<void> destroy() async {

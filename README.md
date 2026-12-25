@@ -26,8 +26,8 @@ It does not run the hub or the terminals; it only reads what the hub already rep
   all-idle for the session.
 - **Mute** — the tray menu's *Mute alerts* stops the panel from opening on its own; the time
   of the last all-idle still updates, and un-muting does not replay a suppressed alert.
-- **Stays out of the way** — starts hidden in the tray, has no taskbar entry, and only one
-  instance runs at a time (a second launch exits quietly).
+- **Stays out of the way** — starts hidden in the tray, stays out of the taskbar and
+  Alt+Tab, and runs only one instance at a time (a second launch exits quietly).
 
 ## Requirements
 
@@ -49,14 +49,14 @@ flutter build windows --release
 ```
 
 The build lands in `build\windows\x64\runner\Release\`. Run `pi_link_status.exe` from there,
-or copy the **whole `Release` folder**: the executable needs the DLLs and the `data`
-directory next to it. There is no installer, autostart or settings UI.
+or copy the **whole `Release` folder**: the executable needs `flutter_windows.dll` and
+the `data` directory next to it. There is no installer, autostart or settings UI.
 
 ## Using it
 
 - The app appears only as a tray icon. **Left-click** the icon to show or hide the panel;
-  **click inside the panel**, or press **Esc while the panel has focus**, to hide it again
-  (it has no title bar or close button).
+  **click inside the panel** to hide it again. **Esc** and **Alt+F4** also hide the panel
+  while it has focus.
 - **Right-click** the icon for the menu: *Show*/*Hide*, *Mute alerts* (checkbox) and *Quit*.
   Hiding the panel never quits the app; *Quit* does.
 - A grey icon can mean no response or an unexpected one; the panel distinguishes them. When
@@ -84,14 +84,14 @@ Further reading in this repository:
   and opens in the centre rather than beside the tray icon.
 - `design/grafito.html` — the panel design mockup the UI follows; `design/app-icon.svg` is the
   editable vector master of the executable icon.
-- `windows/runner/desktop_shell.cpp` and `tray_icon.h` — the native Windows tray menu and
-  icon, including recovery after Explorer restarts or Windows resumes.
+- `windows/runner/desktop_shell.cpp` and `tray_icon.h` — the built-in Windows panel and
+  tray controls, including icon recovery after Explorer restarts or Windows resumes.
 
 ## Scope and limits
 
 - **Windows only.** The app ships only a Windows runner.
 - The alert is the panel opening, not an OS notification, sound or global shortcut.
-- The panel stays on top of other windows while visible. It opens in the centre and may take
-  focus; see the [window behaviour decision](docs/desktop-feasibility.md) for why.
+- The panel stays on top while visible. It opens centred in the work area of the monitor
+  under the pointer and may take focus; see the [window behaviour decision](docs/desktop-feasibility.md).
 - The app shows what the hub reports: a terminal that is connected but stuck still counts as
   connected, and an unrecognised `status` word is shown as-is and counted as *unknown*.
