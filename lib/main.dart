@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'idle_alert.dart';
@@ -220,19 +220,18 @@ class _AppState extends State<App> with WindowListener {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => WidgetsApp(
     title: 'pi-link status',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      brightness: Brightness.dark,
-      // Segoe UI is the Windows interface font; the panel asks for nothing
-      // else, and its own styles inherit the family from here.
+    color: graphiteSurface,
+    // The panel inherits the font family, letter spacing and leading used
+    // to measure text widths and align baselines in the design.
+    textStyle: const TextStyle(
       fontFamily: 'Segoe UI',
-      // The same graphite the panel paints, so nothing lighter can appear
-      // behind it for a frame.
-      scaffoldBackgroundColor: graphiteSurface,
+      letterSpacing: 0.25,
+      leadingDistribution: TextLeadingDistribution.even,
     ),
-    home: CallbackShortcuts(
+    builder: (context, _) => CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
             _setVisible(false),

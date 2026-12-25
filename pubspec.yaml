@@ -23,6 +23,5 @@ dev_dependencies:
   image: ^4.9.2
 
 flutter:
-  uses-material-design: true
   assets:
     - assets/tray/

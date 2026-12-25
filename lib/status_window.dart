@@ -2,12 +2,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'link_status.dart';
 
-/// The panel's own background. The app theme paints the same colour, so no
-/// lighter surface can show through before the panel is laid out.
+/// The panel background and the app colour.
 const graphiteSurface = Color(0xFF1B1B1F);
 
 /// Graphite palette. Final colours, no alpha, so contrast against
@@ -28,9 +27,7 @@ const _grey = Color(
   0xFF9E9E9E,
 ); // offline, and any status this version cannot read
 
-/// Text styles are stated here rather than derived from the theme: the panel is
-/// a single fixed-size instrument, and reading its scale off a Material text
-/// theme would only hide the numbers the design was measured with.
+/// Type sizes and line heights match the fixed-size graphite design.
 const _titleStyle = TextStyle(
   fontSize: 15,
   height: 20 / 15,
@@ -169,28 +166,26 @@ class _StatusViewState extends State<StatusView> {
           // onTap.
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
-          child: Material(
-            color: graphiteSurface,
-            child: Container(
-              decoration: BoxDecoration(
-                border: Border(
-                  left: BorderSide(color: accent, width: 3),
-                  top: const BorderSide(color: _border),
-                  right: const BorderSide(color: _border),
-                  bottom: const BorderSide(color: _border),
-                ),
+          child: Container(
+            decoration: BoxDecoration(
+              color: graphiteSurface,
+              border: Border(
+                left: BorderSide(color: accent, width: 3),
+                top: const BorderSide(color: _border),
+                right: const BorderSide(color: _border),
+                bottom: const BorderSide(color: _border),
               ),
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-              child: Column(
-                // Stretch, so the header, footer and rows can align their
-                // right-hand column against the real width.
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _header(status, accent),
-                  Expanded(child: _body(context, status)),
-                  _footer(),
-                ],
-              ),
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            child: Column(
+              // Stretch, so the header, footer and rows can align their
+              // right-hand column against the real width.
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _header(status, accent),
+                Expanded(child: _body(context, status)),
+                _footer(),
+              ],
             ),
           ),
         );
@@ -212,23 +207,11 @@ class _StatusViewState extends State<StatusView> {
         children: [
           // The scope matters: a terminal from another project also counts.
           Text(_scope(status), style: _metaStyle),
-          if (widget.muted)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.notifications_off_outlined,
-                  size: 13,
-                  color: _meta,
-                ),
-                const SizedBox(width: 5),
-                Text('Alerts muted', style: _metaStyle),
-              ],
-            ),
+          if (widget.muted) const Text('Alerts muted', style: _metaStyle),
         ],
       ),
       const SizedBox(height: 6),
-      const Divider(height: 1, thickness: 1, color: _hairline),
+      Container(height: 1, color: _hairline),
       const SizedBox(height: 6),
     ],
   );
