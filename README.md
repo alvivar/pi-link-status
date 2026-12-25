@@ -84,16 +84,8 @@ Further reading in this repository:
   and opens in the centre rather than beside the tray icon.
 - `design/grafito.html` — the panel design mockup the UI follows; `design/app-icon.svg` is the
   editable vector master of the executable icon.
-- `third_party/tray_manager/PATCHES.md` — why the tray plugin is vendored (see below).
-
-## Third-party notice
-
-The app uses a local copy of [`tray_manager` 0.5.3](https://pub.dev/packages/tray_manager/versions/0.5.3)
-under its original [MIT license](third_party/tray_manager/LICENSE). The Windows changes
-report rejected tray updates as errors. After an Explorer restart or Windows resume, the
-fork first tries to update the existing icon registration and adds it only if that update
-fails. See [`PATCHES.md`](third_party/tray_manager/PATCHES.md) for the exact differences and
-what to check before switching back to a published release.
+- `windows/runner/desktop_shell.cpp` and `tray_icon.h` — the native Windows tray menu and
+  icon, including recovery after Explorer restarts or Windows resumes.
 
 ## Scope and limits
 

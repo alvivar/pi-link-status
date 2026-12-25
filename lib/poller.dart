@@ -16,7 +16,7 @@ const _interval = Duration(seconds: 2);
 /// would leave it open. Otherwise we reuse the client for keep-alive.
 class Poller {
   ValueListenable<LinkStatus> get status => _status;
-  final ValueNotifier<LinkStatus> _status = ValueNotifier(const NoHub());
+  final _status = _PollStatus();
 
   HttpClient? _client;
   // While fetching, this is the deadline; between attempts it starts the next poll.
@@ -35,7 +35,7 @@ class Poller {
     if (_disposed) return;
     // Closing a response delimited by EOF can finish its stream normally.
     // A deadline is still NoHub, even if those bytes looked like valid JSON.
-    _status.value = _client == null ? const NoHub() : result;
+    _status.publish(_client == null ? const NoHub() : result);
     _timer = Timer(_interval, _poll);
   }
 
@@ -63,7 +63,8 @@ class Poller {
 
   void _closeClient() {
     final client = _client;
-    _client = null; // Mark the cutoff before close can complete the body stream.
+    // Mark the cutoff before close can complete the body stream.
+    _client = null;
     client?.close(force: true);
   }
 
@@ -73,5 +74,20 @@ class Poller {
     _timer?.cancel();
     _closeClient();
     _status.dispose();
+  }
+}
+
+/// A poll is also the tray's chance to retry a failed update. ValueNotifier
+/// would suppress consecutive identical NoHub or Unsupported samples.
+class _PollStatus extends ChangeNotifier
+    implements ValueListenable<LinkStatus> {
+  LinkStatus _value = const NoHub();
+
+  @override
+  LinkStatus get value => _value;
+
+  void publish(LinkStatus sample) {
+    _value = sample;
+    notifyListeners();
   }
 }

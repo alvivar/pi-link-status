@@ -47,11 +47,7 @@ class App extends StatefulWidget {
 class _AppState extends State<App> with WindowListener {
   final _poller = Poller();
   final _alert = IdleAlert();
-  late final _tray = Tray(
-    onToggleWindow: () => _setVisible(!_wanted),
-    onToggleMute: _toggleMute,
-    onQuit: _quit,
-  );
+  final _tray = Tray();
 
   /// Historical "all idle" time, mirrored from [IdleAlert] for the window.
   final _lastAllIdle = ValueNotifier<DateTime?>(null);
@@ -60,7 +56,7 @@ class _AppState extends State<App> with WindowListener {
   /// fast clicks toggle twice instead of showing twice.
   bool _wanted = false;
 
-  /// Visibility actually applied by the plugin. Drives the menu and the tick.
+  /// Visibility actually applied by the plugin. Drives the panel's tick.
   bool _visible = false;
 
   /// Serializes every native call: window and tray share one queue, so a poll
@@ -83,7 +79,12 @@ class _AppState extends State<App> with WindowListener {
       // The poller starts even if the tray failed: a broken icon must not
       // leave the window blind as well.
       try {
-        await _tray.init();
+        await _tray.init(
+          onToggleWindow: () => _setVisible(!_wanted),
+          onSetVisible: _setVisible,
+          onToggleMute: _toggleMute,
+          onQuit: _quit,
+        );
       } finally {
         _poller.start();
       }
@@ -103,8 +104,7 @@ class _AppState extends State<App> with WindowListener {
   void _stop() {
     if (_stopped) return;
     _stopped = true;
-    // Now, not when the queue eventually reaches destroy(): otherwise a click
-    // during shutdown still opens a menu or enqueues work.
+    // Stop receiving tray actions before the queue drains.
     _tray.deactivate();
     windowManager.removeListener(this);
     _poller.status.removeListener(_onStatus);
@@ -175,7 +175,6 @@ class _AppState extends State<App> with WindowListener {
       await windowManager.hide();
     }
     _apply(visible: target);
-    await _syncTray();
   }
 
   /// Records the visibility the plugin applied and rebuilds the window with it.
@@ -191,11 +190,8 @@ class _AppState extends State<App> with WindowListener {
     _enqueue('syncing the tray', _syncTray);
   }
 
-  Future<void> _syncTray() => _tray.sync(
-    _poller.status.value,
-    muted: _alert.muted,
-    windowVisible: _visible,
-  );
+  Future<void> _syncTray() =>
+      _tray.sync(_poller.status.value, muted: _alert.muted);
 
   /// Close means hide: with preventClose the window is never destroyed.
   @override

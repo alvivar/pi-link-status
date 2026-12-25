@@ -9,14 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  tray_manager: ^0.5.3
   window_manager: ^0.5.2
-
-# The Windows fork reports rejected tray updates so the app can retry them.
-# See third_party/tray_manager/PATCHES.md before switching to the hosted package.
-dependency_overrides:
-  tray_manager:
-    path: third_party/tray_manager
 
 dev_dependencies:
   flutter_lints: ^6.0.0

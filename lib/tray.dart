@@ -1,148 +1,75 @@
-import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:tray_manager/tray_manager.dart';
 
+import 'desktop_shell.dart';
 import 'link_status.dart';
 
-/// The tray icon: colour, tooltip and menu, plus the three user actions.
-///
-/// Knows nothing about the window or the poller — the owner injects what the
-/// clicks mean. It only remembers what it has already applied, so a poll that
-/// changes nothing visible costs no plugin calls.
-class Tray with TrayListener {
-  Tray({
-    required this.onToggleWindow,
-    required this.onToggleMute,
-    required this.onQuit,
-  });
+/// Only cache values the shell accepted. A failed update is retried on the
+/// next sample without disturbing the last working icon.
+class Tray {
+  final _shell = DesktopShell();
+  final _executable = File(Platform.resolvedExecutable);
 
-  final VoidCallback onToggleWindow;
-  final VoidCallback onToggleMute;
-  final VoidCallback onQuit;
-
-  /// Values successfully applied to the plugin; `null` until the first sync.
-  /// They are only assigned after the await, so a failed call is retried on the
-  /// next sample instead of being remembered as applied.
   String? _icon;
   String? _tooltip;
-  (bool muted, bool windowVisible)? _menu;
-
-  /// Whether clicks are still accepted. Every callback checks it, so shutting
-  /// down is instantaneous and does not depend on the async [destroy].
-  bool _active = false;
+  bool? _muted;
   bool _destroyed = false;
 
-  /// Registers for clicks and paints the initial offline state.
-  Future<void> init() async {
-    _active = true;
-    trayManager.addListener(this);
-    await sync(const NoHub(), muted: false, windowVisible: false);
+  Future<void> init({
+    required VoidCallback onToggleWindow,
+    required ValueChanged<bool> onSetVisible,
+    required VoidCallback onToggleMute,
+    required VoidCallback onQuit,
+  }) {
+    _shell.listen(
+      onToggleWindow: onToggleWindow,
+      onSetVisible: onSetVisible,
+      onToggleMute: onToggleMute,
+      onQuit: onQuit,
+      onRestoreFailed: () {
+        _icon = null;
+        _tooltip = null;
+      },
+    );
+    return sync(const NoHub(), muted: false);
   }
 
-  /// Applies [status] to the icon, tooltip and menu, skipping whatever already
-  /// matches. The caller serializes these calls; nothing here is reentrant.
-  Future<void> sync(
-    LinkStatus status, {
-    required bool muted,
-    required bool windowVisible,
-  }) async {
-    // The menu goes first, and not for cosmetic reasons: if the icon cannot be
-    // registered at startup the plugin reports an error, and everything after
-    // it in this method is skipped. Configuring the menu first means that when
-    // the icon does appear on a later sync, it already has 'Quit' on it.
-    final menu = (muted, windowVisible);
-    if (menu != _menu) {
-      await trayManager.setContextMenu(_menuFor(muted, windowVisible));
-      _menu = menu;
+  Future<void> sync(LinkStatus status, {required bool muted}) async {
+    // Update the check mark first: a failed icon change aborts this sync.
+    if (muted != _muted) {
+      await _shell.setMuted(muted);
+      _muted = muted;
     }
-    final icon = _iconPath(status.fleet);
+    final icon = switch (status.fleet) {
+      FleetState.offline => 'offline.ico',
+      FleetState.compacting => 'compacting.ico',
+      // Unknown shares the busy icon; the tooltip and panel distinguish them.
+      FleetState.busy || FleetState.unknown => 'busy.ico',
+      FleetState.idle => 'idle.ico',
+    };
     if (icon != _icon) {
-      await trayManager.setIcon(icon);
+      final path = _executable.parent.uri.resolve(
+        'data/flutter_assets/assets/tray/$icon',
+      );
+      await _shell.setIcon(path.toFilePath());
       _icon = icon;
     }
     final tooltip = _tooltipFor(status);
     if (tooltip != _tooltip) {
-      await trayManager.setToolTip(tooltip);
+      await _shell.setTooltip(tooltip);
       _tooltip = tooltip;
     }
   }
 
-  /// Stops accepting clicks, immediately and idempotently. Unregistering is
-  /// deferred one microtask on purpose: this is called *from* a tray callback
-  /// (the 'Quit' item), and tray_manager dispatches while iterating its
-  /// ObserverList (tray_manager.dart:42), which a removal mid-loop would break.
-  void deactivate() {
-    if (!_active) return;
-    _active = false;
-    scheduleMicrotask(() => trayManager.removeListener(this));
-  }
+  void deactivate() => _shell.stopListening();
 
-  /// Removes the icon. Idempotent: quit and disposal may both ask for it.
+  /// Quit and disposal may both ask to remove the icon.
   Future<void> destroy() async {
-    deactivate();
     if (_destroyed) return;
     _destroyed = true;
-    await trayManager.destroy();
+    await _shell.destroyTray();
   }
-
-  @override
-  void onTrayIconMouseDown() {
-    if (!_active) return;
-    onToggleWindow();
-  }
-
-  @override
-  void onTrayIconRightMouseDown() {
-    if (!_active) return;
-    // Deliberately not serialized with [sync]: the menu must open at click
-    // time, not behind a poll's icon update. It applies no app state — but its
-    // failure is reported rather than dropped on the floor.
-    trayManager.popUpContextMenu().catchError((Object error, StackTrace stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'pi_link_status',
-          context: ErrorDescription('while opening the tray menu'),
-        ),
-      );
-    });
-  }
-
-  @override
-  void onTrayMenuItemClick(MenuItem menuItem) {
-    if (!_active) return;
-    switch (menuItem.key) {
-      case 'show':
-        onToggleWindow();
-      case 'mute':
-        onToggleMute();
-      case 'quit':
-        onQuit();
-    }
-  }
-
-  /// `unknown` reuses the busy asset on purpose: the texts distinguish them.
-  String _iconPath(FleetState fleet) {
-    final asset = switch (fleet) {
-      FleetState.offline => 'offline',
-      FleetState.compacting => 'compacting',
-      FleetState.busy || FleetState.unknown => 'busy',
-      FleetState.idle => 'idle',
-    };
-    return 'assets/tray/$asset.ico';
-  }
-
-  Menu _menuFor(bool muted, bool windowVisible) => Menu(
-    items: [
-      // The key stays 'show' in both states: it is a toggle, not two actions.
-      MenuItem(key: 'show', label: windowVisible ? 'Hide' : 'Show'),
-      MenuItem.checkbox(key: 'mute', label: 'Mute alerts', checked: muted),
-      MenuItem.separator(),
-      MenuItem(key: 'quit', label: 'Quit'),
-    ],
-  );
 }
 
 /// One line, ≤ 127 characters (the Windows limit). Only the counts vary, and
