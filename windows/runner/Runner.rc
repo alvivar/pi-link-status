@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "pi_link_status" "\0"
+            VALUE "CompanyName", "alvivar" "\0"
+            VALUE "FileDescription", "pi-link status" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "pi_link_status" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 alvivar (MIT)" "\0"
             VALUE "OriginalFilename", "pi_link_status.exe" "\0"
-            VALUE "ProductName", "pi_link_status" "\0"
+            VALUE "ProductName", "pi-link status" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
