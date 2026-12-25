@@ -80,8 +80,6 @@ dart run tool/gen_app_icon.dart    # windows/runner/resources/app_icon.ico from 
 
 Further reading in this repository:
 
-- [Window behaviour on Windows](docs/desktop-feasibility.md) — why the panel may take focus
-  and opens in the centre rather than beside the tray icon.
 - `design/grafito.html` — the panel design mockup the UI follows; `design/app-icon.svg` is the
   editable vector master of the executable icon.
 - `windows/runner/desktop_shell.cpp` and `tray_icon.h` — the built-in Windows panel and
@@ -92,6 +90,6 @@ Further reading in this repository:
 - **Windows only.** The app ships only a Windows runner.
 - The alert is the panel opening, not an OS notification, sound or global shortcut.
 - The panel stays on top while visible. It opens centred in the work area of the monitor
-  under the pointer and may take focus; see the [window behaviour decision](docs/desktop-feasibility.md).
+  under the pointer and may take focus.
 - The app shows what the hub reports: a terminal that is connected but stuck still counts as
   connected, and an unrecognised `status` word is shown as-is and counted as *unknown*.
