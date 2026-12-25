@@ -4,9 +4,8 @@
 //
 // Workflow: design/app-icon.svg is the editable vector master; it is exported
 // once to design/app-icon.png (lossless 256x256 RGBA, committed). This script
-// only packages that raster: the 256 frame is the PNG unchanged and every
-// smaller frame is a cubic downscale of it, so the ICO can be regenerated
-// byte-for-byte from the committed PNG. It does not read the SVG.
+// only reads that PNG. Nearest-neighbor scaling keeps the pixel art sharp
+// and preserves the exact palette in every frame.
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -28,7 +27,7 @@ Uint8List buildIco(Image master) {
               master,
               width: size,
               height: size,
-              interpolation: Interpolation.cubic,
+              interpolation: Interpolation.nearest,
             ),
   ];
   return IcoEncoder().encodeImages(frames);
