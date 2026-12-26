@@ -1,17 +1,15 @@
 import 'link_status.dart';
 
-/// Decides when to announce that every agent went idle.
+/// Decides when to announce that every agent is at rest.
 ///
 /// Pure: no timers, no UI, no clock of its own. The owner feeds it every
 /// snapshot with the instant it arrived and acts on the returned bool.
 ///
-/// The rule is deliberately conservative. Being idle does not prove the work
-/// succeeded, so the alert only fires after recognized work was *observed*
-/// (`busy` or `compacting`) and idle is then confirmed on consecutive samples.
-/// Anything ambiguous — an unknown status, a terminal leaving, the hub going
-/// away — resets the confirmation instead of counting as completion.
+/// Resting means free for another run, not necessarily successful: idle,
+/// error and aborted all count. Only observed work (busy or compacting) arms
+/// an alert. Unknown interrupts confirmation; a departure or hub loss disarms.
 class IdleAlert {
-  // At a two-second poll interval, two idle samples confirm after roughly 2–4 s.
+  // At a two-second poll interval, confirmation takes roughly 2–4 s.
   static const _confirmations = 2;
 
   /// Suppresses the announcement without touching the machine: membership,
@@ -19,15 +17,15 @@ class IdleAlert {
   /// time keeps updating. Un-muting never replays a suppressed alert.
   bool muted = false;
 
-  /// When every agent was last confirmed idle in this session, or `null` if it
-  /// never happened. Session memory: no reset ever erases it.
+  /// Last confirmation this session, or `null` until the first one.
+  /// Resetting the streak never erases it.
   DateTime? get lastAllIdle => _lastAllIdle;
   DateTime? _lastAllIdle;
 
   /// Recognized work has been observed and not yet answered by a confirmation.
   bool _armed = false;
 
-  /// Consecutive idle samples so far, capped at [_confirmations].
+  /// Consecutive resting samples so far, capped at [_confirmations].
   int _idleStreak = 0;
 
   /// Names in the previous Online snapshot, or `null` when the last sample was
@@ -35,11 +33,11 @@ class IdleAlert {
   Set<String>? _previousNames;
 
   /// Feeds one snapshot, taken at [now]. Returns true exactly once per armed
-  /// cycle, on the sample that confirms the fleet is idle.
+  /// cycle unless muted, on the sample that confirms the fleet is at rest.
   bool observe(LinkStatus status, DateTime now) {
     if (status is! Online) {
       // The hub is gone or unusable. That is not "they finished": disarm and
-      // forget the roster, so reconnecting already idle cannot alert. Only the
+      // forget the roster, so reconnecting at rest cannot alert. Only the
       // historical time survives.
       _armed = false;
       _idleStreak = 0;
@@ -59,8 +57,8 @@ class IdleAlert {
         _armed = false;
         _idleStreak = 0;
       } else if (names.length != previous.length) {
-        // Only arrivals: the new roster has to prove itself idle, but the work
-        // already observed still counts.
+        // Only arrivals: confirm the new roster from scratch, but keep any
+        // work already observed.
         _idleStreak = 0;
       }
     }
@@ -75,9 +73,8 @@ class IdleAlert {
         // Blocks confirmation without arming, and without disarming: unknown is
         // not work and not completion.
         _idleStreak = 0;
-      case FleetState.idle:
-        // Sustained idle changes nothing: neither a second alert nor a moving
-        // historical time.
+      case FleetState.error || FleetState.aborted || FleetState.idle:
+        // Moving between resting states does not start another streak.
         if (_idleStreak >= _confirmations) return false;
         _idleStreak++;
         if (_idleStreak < _confirmations) return false;

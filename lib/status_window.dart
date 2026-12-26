@@ -23,6 +23,7 @@ const _thumb = Color(0xFF6B6B72);
 const _idle = Color(0xFF81C784);
 const _busy = Color(0xFF64B5F6);
 const _compacting = Color(0xFFFFD54F);
+const _error = Color(0xFFE57373);
 const _grey = Color(
   0xFF9E9E9E,
 ); // offline, and any status this version cannot read
@@ -157,8 +158,6 @@ class _StatusViewState extends State<StatusView> {
     return ValueListenableBuilder<LinkStatus>(
       valueListenable: widget.status,
       builder: (context, status, _) {
-        // The fleet state is the loudest thing on screen: it colours the title
-        // and the left edge, and nothing else in the panel is tinted.
         final accent = _accentOf(status.fleet);
         return GestureDetector(
           // Opaque so the padding and the gaps between rows hide the window
@@ -271,11 +270,11 @@ class _StatusViewState extends State<StatusView> {
     required bool isHub,
   }) {
     final age = terminal.ageSeconds(receivedAt, _now);
-    // An unrecognised word keeps its age: status and sinceSeconds arrive
-    // together or not at all, so only the absent status ('?') has none.
-    final state = age == null
-        ? terminal.statusLabel
-        : '${terminal.statusLabel} ${formatDuration(age)}';
+    final statusStyle = switch (terminal.activity) {
+      Activity.error => const TextStyle(color: _error),
+      Activity.aborted => const TextStyle(color: _compacting),
+      _ => null,
+    };
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
       child: Row(
@@ -302,7 +301,20 @@ class _StatusViewState extends State<StatusView> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _name(terminal, isHub: isHub),
-                    Text(state, style: _railStyle, textAlign: TextAlign.right),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: terminal.statusLabel,
+                            style: statusStyle,
+                          ),
+                          if (age != null)
+                            TextSpan(text: ' ${formatDuration(age)}'),
+                        ],
+                      ),
+                      style: _railStyle,
+                      textAlign: TextAlign.right,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 1),
@@ -321,7 +333,12 @@ class _StatusViewState extends State<StatusView> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text(formatContext(terminal.context), style: _contextStyle),
+                    Text(
+                      formatContext(terminal.context),
+                      style: _contextStyle.copyWith(
+                        color: _contextColour(terminal.context?.percent),
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -383,8 +400,9 @@ class _StatusDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colour = switch (activity) {
+      Activity.error => _error,
       Activity.working => _busy,
-      Activity.compacting => _compacting,
+      Activity.compacting || Activity.aborted => _compacting,
       Activity.idle => _idle,
       Activity.unknown => null,
     };
@@ -400,8 +418,8 @@ class _StatusDot extends StatelessWidget {
   }
 }
 
-/// The rows, most active first and, within the same activity, whichever
-/// changed state most recently.
+/// Errors first, then the other rows in [Activity] order. Within each group,
+/// show the most recent state change first.
 ///
 /// Returns a new list. [terminals] is the canonical roster the poller, the
 /// alert and the tray read from the same snapshot, and reordering it here
@@ -443,12 +461,14 @@ String _title(LinkStatus status) => switch (status) {
   Online(:final terminals) => _fleetTitle(terminals),
 };
 
-/// `2 working · 4 idle`, or the whole sentence when there is nothing to do.
+/// `2 working · 4 idle`, or the whole sentence when all entries are idle.
 /// Every terminal is counted exactly once, so the parts always add up to the
 /// online count. Idle is a current state, never a finished task.
 String _fleetTitle(List<Terminal> terminals) {
   var working = 0;
   var compacting = 0;
+  var errors = 0;
+  var aborted = 0;
   var unknown = 0;
   var idle = 0;
   for (final terminal in terminals) {
@@ -457,6 +477,10 @@ String _fleetTitle(List<Terminal> terminals) {
         working++;
       case Activity.compacting:
         compacting++;
+      case Activity.error:
+        errors++;
+      case Activity.aborted:
+        aborted++;
       case Activity.idle:
         idle++;
       case Activity.unknown:
@@ -464,12 +488,12 @@ String _fleetTitle(List<Terminal> terminals) {
     }
   }
   if (idle == terminals.length) return 'All agents are idle';
-  // Listed in the order the title has always read them, which is not the order
-  // the rows are sorted in: the rows put the unknown last, the title keeps
-  // idle — the reassuring number — at the end.
+  // Unlike the rows, the title leads with work and ends with idle.
   return [
     if (working > 0) '$working working',
     if (compacting > 0) '$compacting compacting',
+    if (errors > 0) '$errors error',
+    if (aborted > 0) '$aborted aborted',
     if (unknown > 0) '$unknown unknown',
     if (idle > 0) '$idle idle',
   ].join(' · ');
@@ -487,10 +511,16 @@ String _scope(LinkStatus status) {
 
 Color _accentOf(FleetState fleet) => switch (fleet) {
   FleetState.offline || FleetState.unknown => _grey,
-  FleetState.compacting => _compacting,
+  FleetState.compacting || FleetState.aborted => _compacting,
   FleetState.busy => _busy,
+  FleetState.error => _error,
   FleetState.idle => _idle,
 };
+
+Color _contextColour(int? percent) {
+  if (percent == null || percent <= 70) return _meta;
+  return percent > 90 ? _error : _compacting;
+}
 
 /// Local time, zero padded. No `intl` for two numbers.
 String _hhmm(DateTime t) =>

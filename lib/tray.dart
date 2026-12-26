@@ -30,9 +30,10 @@ class Tray {
     }
     final icon = switch (status.fleet) {
       FleetState.offline => 'offline.ico',
-      FleetState.compacting => 'compacting.ico',
+      FleetState.compacting || FleetState.aborted => 'compacting.ico',
       // Unknown shares the busy icon; the tooltip and panel distinguish them.
       FleetState.busy || FleetState.unknown => 'busy.ico',
+      FleetState.error => 'error.ico',
       FleetState.idle => 'idle.ico',
     };
     if (icon != _icon) {
@@ -67,20 +68,29 @@ String _tooltipFor(LinkStatus status) {
         : 'pi-link · no hub';
   }
   var working = 0;
+  var errors = 0;
+  var aborted = 0;
   var unknown = 0;
   for (final terminal in status.terminals) {
     switch (terminal.activity) {
       case Activity.compacting || Activity.working:
         working++;
+      case Activity.error:
+        errors++;
+      case Activity.aborted:
+        aborted++;
       case Activity.idle:
         break;
       case Activity.unknown:
         unknown++;
     }
   }
-  final summary = StringBuffer('pi-link · ${status.terminals.length} online');
-  if (working > 0) summary.write(' · $working working');
-  if (unknown > 0) summary.write(' · $unknown unknown');
-  if (working == 0 && unknown == 0) summary.write(' · all idle');
-  return summary.toString();
+  final parts = [
+    if (working > 0) '$working working',
+    if (errors > 0) '$errors error',
+    if (aborted > 0) '$aborted aborted',
+    if (unknown > 0) '$unknown unknown',
+  ];
+  final summary = parts.isEmpty ? 'all idle' : parts.join(' · ');
+  return 'pi-link · ${status.terminals.length} online · $summary';
 }

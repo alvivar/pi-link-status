@@ -12,18 +12,20 @@ It does not run the hub or the terminals; it only reads what the hub already rep
 
 ## What it does
 
-- **Tray icon by fleet state** — grey when status is unavailable, blue while any terminal is
-  working (thinking or running a tool) or when a state is unknown, amber while one is
-  compacting, green when every terminal is idle. The tooltip summarizes the counts.
+- **Tray icon** — grey when status is unavailable. Otherwise the first matching state wins:
+  amber for compacting, blue for working (thinking or running a tool) or unknown, red for
+  `error`, amber for `aborted`, green when all are idle. The tooltip summarizes the counts.
 - **Status panel** — a compact, fixed-size window listing every terminal on the link: name,
   hub marker, current state and how long it has been in it, working directory (with your home
   folder shortened to `~`), and context-window usage (tokens used / window size, and a
-  percentage).
-- **All-idle alert** — after it has seen work happen, the panel opens once the whole fleet has
-  been idle for two consecutive polls (roughly 2–4 s). Idle with no prior observed work does
-  not open it. An unknown state breaks the two-poll confirmation streak; a terminal departure
-  or hub loss disarms the pending cycle. The footer keeps the time of the last confirmed
-  all-idle for the session.
+  percentage). Usage turns amber above 70% and red above 90%, based on the rounded percentage
+  shown. With pi-link 0.8.0, `error` marks a model or provider failure and `aborted` an
+  interrupted run. Errors appear first.
+- **All-idle alert** — after observing work or compaction, the panel opens once all terminals
+  are at rest (`idle`, `error` or `aborted`) for two consecutive polls (roughly 2–4 s). It
+  won't open again until it sees new work or compaction. An unknown state breaks the streak;
+  a departure or hub loss disarms the alert. *Last all idle* records the last confirmation
+  this session, not whether the work succeeded.
 - **Mute** — the tray menu's *Mute alerts* stops the panel from opening on its own; the time
   of the last all-idle still updates, and un-muting does not replay a suppressed alert.
 - **Stays out of the way** — starts hidden in the tray, stays out of the taskbar and

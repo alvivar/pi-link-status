@@ -1,7 +1,7 @@
 // Generates the tray icons committed under assets/tray/.
 // Run with: dart run tool/gen_icons.dart
 //
-// Each fleet state gets a multi-size Windows ICO with a filled circle on a
+// Each colour gets a multi-size Windows ICO with a filled circle on a
 // transparent background. Building the app uses the committed icons.
 import 'dart:io';
 
@@ -13,6 +13,7 @@ const _colors = <String, int>{
   'idle': 0x43A047,
   'busy': 0x1E88E5,
   'compacting': 0xFFB300,
+  'error': 0xE53935,
 };
 
 /// Sizes Windows picks from depending on DPI and surface.

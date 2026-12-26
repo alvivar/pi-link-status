@@ -1,9 +1,8 @@
 /// Model, parsing and formatting for the pi-link `GET /status` contract.
 ///
-/// Pure Dart: no Flutter, no I/O, no clock of its own. Validation mirrors
-/// `isStatusPayload` in pi-link 0.4.0 (`bin/pi-link.mjs`), so anything that
-/// implementation rejects becomes a `FormatException` here and `Unsupported`
-/// upstream, never a cast error while rendering.
+/// Pure Dart: no Flutter, no I/O, no clock of its own. In addition to the
+/// fields checked by pi-link 0.8.0's CLI, the app needs a hub-first roster
+/// with roles. Invalid payloads become [Unsupported] upstream.
 library;
 
 /// What a single query produced. Exactly the three outcomes of the CLI.
@@ -66,7 +65,7 @@ final class Online extends LinkStatus {
 }
 
 /// Terminal activity, in panel row order.
-enum Activity { working, compacting, idle, unknown }
+enum Activity { error, working, compacting, aborted, idle, unknown }
 
 /// One terminal connected to the hub.
 final class Terminal {
@@ -140,9 +139,11 @@ final class Terminal {
 
   /// An absent or unrecognised hub status counts as unknown.
   Activity get activity => switch (status) {
+    'error' => Activity.error,
     'thinking' => Activity.working,
     final word? when word.startsWith('tool:') => Activity.working,
     'compacting' => Activity.compacting,
+    'aborted' => Activity.aborted,
     'idle' => Activity.idle,
     _ => Activity.unknown,
   };
@@ -195,6 +196,13 @@ final class ContextUsage {
   /// `null` while the token count is mid-refresh; the window is still known.
   final int? tokens;
   final int window;
+
+  /// The rounded percentage used for both the label and its warning colour.
+  int? get percent {
+    final used = tokens;
+    if (used == null || window <= 0) return null;
+    return (used / window * 100).round();
+  }
 }
 
 /// The first double above the signed 64-bit range, so `abs() < _intLimit`
@@ -220,28 +228,24 @@ int _integerFrom(Object? value, String what) {
 }
 
 /// Aggregate state of the fleet, evaluated in this order.
-enum FleetState { offline, compacting, busy, unknown, idle }
+enum FleetState { offline, compacting, busy, unknown, error, aborted, idle }
 
-/// Unknown blocks confirming "all idle" but is not observed work: `thinking`
-/// or `tool:*` beside an unknown still means busy.
+/// Work outranks unknown, which blocks confirmation even if every other
+/// terminal is resting. Among resting states, errors take priority.
 FleetState _fleetOf(List<Terminal> terminals) {
-  var busy = false;
-  var unknown = false;
+  var fleet = FleetState.idle;
   for (final terminal in terminals) {
-    switch (terminal.activity) {
-      case Activity.compacting:
-        return FleetState.compacting; // outranks everything else
-      case Activity.working:
-        busy = true;
-      case Activity.idle:
-        break;
-      case Activity.unknown:
-        unknown = true; // absent, or a status this version does not know
-    }
+    final state = switch (terminal.activity) {
+      Activity.compacting => FleetState.compacting,
+      Activity.working => FleetState.busy,
+      Activity.unknown => FleetState.unknown,
+      Activity.error => FleetState.error,
+      Activity.aborted => FleetState.aborted,
+      Activity.idle => FleetState.idle,
+    };
+    if (state.index < fleet.index) fleet = state;
   }
-  if (busy) return FleetState.busy;
-  if (unknown) return FleetState.unknown;
-  return FleetState.idle;
+  return fleet;
 }
 
 /// What the hub could not report.
@@ -261,8 +265,7 @@ String formatContext(ContextUsage? context) {
   final window = formatTokens(context.window);
   final tokens = context.tokens;
   if (tokens == null) return '$_unknown/$window';
-  final percent = (tokens / context.window * 100).round();
-  return '${formatTokens(tokens)}/$window ($percent%)';
+  return '${formatTokens(tokens)}/$window (${context.percent}%)';
 }
 
 /// `12 → 12s`, `420 → 7m`, `7200 → 2h`.
